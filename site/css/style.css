@@ -13,6 +13,10 @@ body {
   font-family: system-ui, sans-serif;
 }
 
+.erreur {
+  color: #c00;
+}
+
 /* Mobile (par défaut) : une colonne, dans l'ordre du HTML. */
 main {
   display: grid;
