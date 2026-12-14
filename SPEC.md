@@ -64,10 +64,10 @@ Chaque participant a un identifiant interne, invisible, qui ne change pas quand 
 Ce qui arrive plus tard : le solde sur chaque ligne (fonctionnalité 3), le refus de retirer un payeur (fonctionnalité 2) et la conservation après rechargement (fonctionnalité 5). D'ici là, recharger la page vide le groupe.
 
 **Règles de nom.** Elles s'appliquent à l'ajout comme au renommage, et les critères ci-dessous y renvoient :
-- **Normalisation** : avant tout contrôle et avant l'enregistrement, les espaces en début et en fin de nom sont retirés, et les espaces consécutifs à l'intérieur sont réduits à un seul.
+- **Normalisation** : avant les contrôles de nom vide et de doublon, et avant l'enregistrement, les espaces en début et en fin de nom sont retirés, et les espaces consécutifs à l'intérieur sont réduits à un seul.
 - **Nom vide** : un nom vide après normalisation est refusé, avec le message `nom-vide`.
 - **Doublon** : un nom déjà porté par un autre participant est refusé, avec le message `nom-doublon`. La comparaison ignore la casse (« anne » = « Anne ») mais pas les accents (« Élise » ≠ « Elise »).
-- **Longueur** : un nom compte au plus 20 caractères ; le champ empêche d'en saisir davantage.
+- **Longueur** : un nom compte au plus 20 caractères, mesurés sur la saisie telle quelle, avant normalisation (« ␣␣abcdefghijklmnopqrst␣ », 23 caractères, est refusé) ; le champ empêche d'en saisir davantage.
 
 #### Critères d'acceptation
 
