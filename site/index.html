@@ -26,9 +26,15 @@
     <section class="zone-nouvelle-depense" aria-labelledby="titre-nouvelle-depense">
       <h2 id="titre-nouvelle-depense">Nouvelle dépense</h2>
       <p id="message-depense"></p>
+      <!-- Pas de <form> : la touche Entrée ne doit rien valider.
+           Les champs sont créés par app.js, comme ceux d'une ligne en modification. -->
+      <div id="formulaire-depense" hidden>
+        <button id="bouton-ajouter-depense" type="button">Ajouter la dépense</button>
+      </div>
     </section>
     <section class="zone-depenses" aria-labelledby="titre-depenses">
       <h2 id="titre-depenses">Dépenses</h2>
+      <div id="liste-depenses"></div>
     </section>
     <section class="zone-remboursements" aria-labelledby="titre-remboursements">
       <h2 id="titre-remboursements">Remboursements</h2>

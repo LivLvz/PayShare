@@ -25,8 +25,9 @@ for (const nom of zones) {
 // PROVISOIRE (stade du socle) : ce test échouera dès qu'une fonctionnalité
 // remplira la zone ; il faudra alors le remplacer par ses propres tests.
 // Participants et Nouvelle dépense en sont retirées depuis la fonctionnalité 1 :
-// leur contenu est vérifié dans participants.spec.js.
-const emptyZones = ['Dépenses', 'Remboursements'];
+// leur contenu est vérifié dans participants.spec.js. Dépenses en est retirée
+// depuis la fonctionnalité 2 : son contenu est vérifié dans depenses.spec.js.
+const emptyZones = ['Remboursements'];
 
 for (const nom of emptyZones) {
   test(`la zone « ${nom} » est vide (seulement son titre)`, async ({ page }) => {

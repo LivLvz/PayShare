@@ -2,11 +2,11 @@
 // participant, valider un nom), dans leur propre module, sans accès à la page.
 //
 // Interface attendue de site/js/groupe.js (validée avant écriture des tests) :
-//   createGroup()                          → { participants: [] }
+//   createGroup()                          → { participants: [], expenses: [] } (dépenses : depenses.test.js)
 //   normalizeName(text)                    → chaîne normalisée
 //   addParticipant(group, text)            → { group, id } | { error }
 //   renameParticipant(group, id, text)     → { group } | { error }
-//   removeParticipant(group, id)           → group
+//   removeParticipant(group, id)           → { group } | { error } (refus d'un payeur : depenses.test.js)
 //   participant : { id, name }
 // Les fonctions renvoient un nouveau groupe sans modifier celui reçu.
 // Les erreurs sont les identifiants de l'annexe de SPEC.md (« nom-vide »…).
@@ -162,7 +162,8 @@ for (const text of ['', 'anne']) {
 test('Retour sous le maximum : après un retrait dans un groupe de 5, un ajout réussit', async () => {
   const lib = await loadModule();
   const full = groupWith(lib, FIVE_NAMES);
-  const group = lib.removeParticipant(full, full.participants[1].id);
+  const { group, error } = lib.removeParticipant(full, full.participants[1].id);
+  assert.equal(error, undefined);
   const result = lib.addParticipant(group, 'Fanny');
   assert.equal(result.error, undefined);
   assert.deepEqual(namesOf(result.group), ['Anne', 'Chloé', 'David', 'Emma', 'Fanny']);
@@ -236,13 +237,16 @@ test('Retrait confirmé : retirer Bruno laisse Anne, Chloé, dans cet ordre', as
   const lib = await loadModule();
   const group = groupWith(lib, ['Anne', 'Bruno', 'Chloé']);
   const result = lib.removeParticipant(group, group.participants[1].id);
-  assert.deepEqual(namesOf(result), ['Anne', 'Chloé']);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(namesOf(result.group), ['Anne', 'Chloé']);
 });
 
 test('Retrait du dernier participant : le groupe est vide', async () => {
   const lib = await loadModule();
   const group = groupWith(lib, ['Anne']);
-  assert.deepEqual(lib.removeParticipant(group, group.participants[0].id).participants, []);
+  const result = lib.removeParticipant(group, group.participants[0].id);
+  assert.equal(result.error, undefined);
+  assert.deepEqual(result.group.participants, []);
 });
 
 test('removeParticipant ne modifie pas le groupe reçu', async () => {

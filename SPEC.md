@@ -13,17 +13,18 @@ PayShare est un site statique (HTML/CSS/JS, publié sur GitHub Pages, sans serve
 - Un seul groupe à la fois, de 5 participants au maximum. Un groupe d'un seul participant peut déjà saisir des dépenses.
 - Tout est en euros.
 - Chaque dépense est répartie à parts égales entre **tous** les participants du groupe, y compris ceux ajoutés après coup : ajouter un participant le fait entrer dans toutes les dépenses déjà saisies, et en retirer un redistribue ses parts entre les autres.
-- Les données restent dans le navigateur (localStorage), avec export/import d'un fichier JSON.
-- Interface en français, utilisable sur mobile (dès 360 px de large (repère, à confirmer en E2)) comme sur ordinateur.
+- Les données restent dans le navigateur (localStorage), avec export d'un fichier JSON.
+- Interface en français, utilisable sur mobile (dès 360 px de large) comme sur ordinateur.
 - La touche Entrée ne valide jamais rien : chaque action passe par un clic sur son bouton.
-- Les textes affichés par l'interface (messages, libellés de boutons) sont fixés dans l'annexe « Textes de l'interface », chacun avec un identifiant.
+- Une seule action ouverte à la fois sur toute la page (renommer ou retirer un participant, modifier ou supprimer une dépense) : tout clic sur un bouton extérieur à l'action ouverte la referme sans rien enregistrer. Les formulaires d'ajout de participant et de nouvelle dépense ne sont pas des actions ouvertes et gardent leur saisie.
+- Les messages affichés par l'interface sont fixés dans l'annexe « Textes de l'interface », chacun avec un identifiant ; les libellés de boutons et de champs peuvent être écrits directement dans les critères.
 
 ## Socle technique (étape 0)
 
 Le squelette du site n'est pas une fonctionnalité : il est livré avant la fonctionnalité 1, une seule fois, et toutes les fonctionnalités s'appuient dessus.
 
 - HTML, CSS et JavaScript (modules ES natifs) servis tels quels : aucune étape de build, aucune bibliothèque nécessaire au fonctionnement du site.
-- Le calcul (parts, soldes, remboursements) vit dans un module séparé de l'affichage, sans accès au DOM, pour être testable seul. Il en va de même pour les règles du groupe (ajouter, renommer, retirer un participant, valider un nom), dans leur propre module.
+- Le calcul (parts, soldes, remboursements) vit dans un module séparé de l'affichage, sans accès au DOM, pour être testable seul. Il en va de même pour les règles du groupe (ajouter, renommer, retirer un participant, valider un nom ; ajouter, modifier, supprimer une dépense, valider ses champs), dans leur propre module.
 - Node.js ne sert qu'au développement :
   - un petit serveur local écrit avec les modules intégrés de Node, lancé par `npm start` (les modules ES ne se chargent pas depuis un fichier ouvert directement, en `file://`) ;
   - les tests : `node:test` pour le calcul et les règles du groupe, Playwright pour l'interface et les parcours, exécutés dans Chromium seulement, le moteur de Chrome fourni par Playwright. Playwright démarre lui-même le serveur local.
@@ -41,7 +42,7 @@ Critères d'acceptation provisoires :
 
 ## Disposition de l'écran
 
-- **En-tête** : titre « PayShare » et boutons Exporter, Importer, Réinitialiser (les boutons arrivent avec la fonctionnalité 5).
+- **En-tête** : titre « PayShare » et boutons Exporter et Réinitialiser (les boutons arrivent avec la fonctionnalité 5).
 - **Quatre zones**, chacune avec son titre : Participants (chacun avec son solde sur la même ligne), Nouvelle dépense (le formulaire), Dépenses (la liste), Remboursements.
 - **Ordinateur (768 px de large et plus), deux colonnes :**
   - à gauche : Nouvelle dépense, puis Dépenses en dessous ;
@@ -227,22 +228,280 @@ Ce qui arrive plus tard : le solde sur chaque ligne (fonctionnalité 3), le refu
 
 Enregistrer une dépense (libellé, montant, payeur, date), la modifier ou la supprimer.
 
-Critères d'acceptation provisoires :
-- Le formulaire comporte : un libellé (obligatoire), un montant, un payeur et une date préremplie à aujourd'hui.
-- Le champ « Payeur » est une liste déroulante à sélection unique contenant les participants dans l'ordre d'ajout ; aucun n'est présélectionné et le choix est obligatoire.
-- Le montant doit être strictement positif et comporter au plus 2 décimales ; la virgule et le point sont acceptés comme séparateur.
-- Toute saisie invalide est refusée et un message s'affiche sous le champ concerné ; rien n'est enregistré.
-- Une dépense créée apparaît aussitôt dans la liste et le formulaire se vide (la date revient à aujourd'hui).
-- Les dépenses s'affichent sous forme de liste ; chaque ligne montre la date (JJ/MM/AAAA), le libellé, le montant et le payeur.
-- Le payeur est toujours affiché sous son nom actuel, dans la liste déroulante comme dans la liste des dépenses : après un renommage, les dépenses déjà saisies portent le nouveau nom.
-- On peut retirer un participant qui n'est payeur d'aucune dépense ; s'il est payeur d'au moins une dépense, le retrait est refusé avec un message qui l'explique.
-- La liste est triée par date décroissante (la plus récente en haut) ; à date égale, la dernière saisie est en haut.
-- Sans dépense, la liste affiche « Aucune dépense pour l'instant ».
-- La liste affiche au plus les 5 premières dépenses. S'il en reste, un bouton « Afficher X autres dépenses » apparaît, X étant le minimum entre 5 et le nombre de dépenses non affichées ; chaque clic en affiche X de plus. Le bouton disparaît quand tout est affiché. (Pagination par 5 : repère, à confirmer en E2.)
-- Chaque ligne propose « Modifier » et « Supprimer ».
-- « Modifier » charge la dépense dans le formulaire, dont le bouton devient « Enregistrer les modifications » avec un bouton « Annuler » ; après enregistrement, la ligne, les soldes et les remboursements sont à jour.
-- « Supprimer » demande une confirmation ; après confirmation, la dépense disparaît de la liste et n'est plus comptée.
-- Chaque dépense est divisée à parts égales entre tous les participants. Les centimes restants sont attribués un par un aux premiers participants dans l'ordre d'ajout : 10,00 € entre A, B et C donne 3,34 € / 3,33 € / 3,33 €. La somme des parts est toujours égale au montant, au centime près.
+Chaque dépense a un identifiant interne, invisible, et désigne son payeur par l'identifiant de celui-ci (voir fonctionnalité 1). La création se fait dans la zone Nouvelle dépense ; la modification et la suppression se font dans la ligne de la dépense, dans la zone Dépenses, comme le renommage et le retrait d'un participant.
+
+Ce qui arrive plus tard : les parts et les soldes (fonctionnalité 3), les remboursements (fonctionnalité 4) et la conservation après rechargement (fonctionnalité 5). D'ici là, recharger la page vide le groupe et ses dépenses.
+
+**Règles de saisie.** Elles s'appliquent à la création comme à la modification, et les critères ci-dessous y renvoient :
+- **Libellé** : obligatoire. Il est normalisé comme un nom de participant (voir les règles de nom de la fonctionnalité 1). Vide après normalisation, il est refusé avec `libelle-vide`. Il compte au plus 30 caractères, mesurés sur la saisie telle quelle ; le champ empêche d'en saisir davantage et affiche `libelle-trop-long`. Deux dépenses peuvent porter le même libellé.
+- **Montant** : saisi en texte libre. Il est accepté s'il s'écrit avec un ou plusieurs chiffres, suivis éventuellement d'une virgule ou d'un point et d'un ou deux chiffres (« 12 », « 12,5 », « 12.50 », « 0,01 »), et s'il est strictement positif. Tout autre texte est refusé avec `montant-invalide` : champ vide, « 0 », « 0,00 », « -3 », « 12,345 », « 12, », « 1 000 », « 12 € », « abc ». Un montant supérieur à 99 999,99 € est refusé avec `montant-trop-grand`.
+- **Payeur** : liste déroulante à sélection unique ; son premier choix est « Choisir… » (avec le caractère « … »), suivi des participants dans l'ordre d'ajout, sous leur nom actuel. Laisser « Choisir… » est refusé avec `payeur-manquant`.
+- **Date** : sélecteur de date du navigateur, sans limite (passé comme futur). Une date effacée est refusée avec `date-vide`. « Aujourd'hui » est la date locale du navigateur.
+- **Contrôle** : seule la longueur du libellé est contrôlée pendant la frappe. Tout le reste l'est au clic sur le bouton qui enregistre : chaque erreur s'affiche sous son champ, toutes en même temps ; rien n'est enregistré et les champs gardent leur saisie. Le message d'un champ disparaît dès que l'utilisateur modifie ce champ (et que le libellé compte au plus 30 caractères).
+
+#### Critères d'acceptation
+
+*Formulaire*
+
+- **Champs du formulaire**
+  - *Étant donné* un groupe contenant seulement « Anne »
+  - *Quand* la page s'affiche
+  - *Alors* la zone Nouvelle dépense montre, dans cet ordre, les champs « Libellé », « Montant (€) », « Payeur » et « Date », puis le bouton « Ajouter la dépense »
+  - *Et* les champs Libellé et Montant sont vides
+- **Liste des payeurs**
+  - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », ajoutés dans cet ordre
+  - *Quand* la page s'affiche
+  - *Alors* la liste déroulante Payeur propose « Choisir… », Anne, Bruno, Chloé, dans cet ordre
+  - *Et* « Choisir… » est sélectionné
+- **Date du jour**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* la page s'affiche
+  - *Alors* le champ Date contient la date du jour
+
+*Créer une dépense*
+
+- **Liste vide**
+  - *Étant donné* un groupe contenant « Anne », sans dépense
+  - *Quand* la page s'affiche
+  - *Alors* la zone Dépenses affiche le texte `aucune-depense`
+- **Dépense valide**
+  - *Étant donné* un groupe contenant seulement « Anne », sans dépense
+  - *Quand* l'utilisateur saisit « Courses » et « 1234,5 », choisit Anne et la date du 14/12/2026, puis clique sur « Ajouter la dépense »
+  - *Alors* la liste affiche une ligne montrant, dans cet ordre, « 14/12/2026 », « Courses », « 1 234,50 € », « Anne » et les boutons « Modifier » et « Supprimer »
+  - *Et* le texte `aucune-depense` a disparu
+  - *Et* le formulaire est revenu à son état initial : Libellé et Montant vides, « Choisir… » sélectionné, date du jour
+- **Normalisation du libellé**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* l'utilisateur crée une dépense de libellé « ␣␣Courses␣␣du␣soir␣ » (␣ = espace)
+  - *Alors* la ligne affiche « Courses du soir »
+- **Montants acceptés**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* l'utilisateur crée des dépenses de montant « 12 », « 12.5 », « 0,01 » et « 99999,99 »
+  - *Alors* les lignes affichent « 12,00 € », « 12,50 € », « 0,01 € » et « 99 999,99 € »
+  - *Et* dans ces montants, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) et celle avant « € » une espace insécable (U+00A0)
+- **Libellés identiques**
+  - *Étant donné* un groupe contenant « Anne » et une dépense « Courses »
+  - *Quand* l'utilisateur crée une autre dépense « Courses »
+  - *Alors* la liste affiche deux lignes « Courses »
+- **Dates sans limite**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* l'utilisateur crée une dépense datée du 01/01/2000, puis une autre datée du 01/01/2030
+  - *Alors* les deux dépenses apparaissent dans la liste
+- **Touche Entrée sans effet**
+  - *Étant donné* un formulaire entièrement et correctement rempli
+  - *Quand* l'utilisateur appuie sur Entrée dans l'un des champs
+  - *Alors* la liste ne change pas
+  - *Et* les champs gardent leur saisie
+
+*Saisie refusée*
+
+Dans chaque critère, *Et* la liste ne change pas, *Et* les champs gardent leur saisie.
+
+- **Libellé vide**
+  - *Étant donné* un formulaire rempli correctement, sauf le libellé, vide ou ne contenant que des espaces
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* le message `libelle-vide` s'affiche sous le champ Libellé
+- **Montant invalide**
+  - *Étant donné* un formulaire rempli correctement, sauf le montant : vide, « 0 », « 0,00 », « -3 », « 12,345 », « 12, », « 1 000 », « 12 € » ou « abc »
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* le message `montant-invalide` s'affiche sous le champ Montant
+- **Montant trop grand**
+  - *Étant donné* un formulaire rempli correctement, avec le montant « 100000 »
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* le message `montant-trop-grand` s'affiche sous le champ Montant
+- **Payeur manquant**
+  - *Étant donné* un formulaire rempli correctement, avec « Choisir… » sélectionné
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* le message `payeur-manquant` s'affiche sous le champ Payeur
+- **Date effacée**
+  - *Étant donné* un formulaire rempli correctement, avec le champ Date effacé
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* le message `date-vide` s'affiche sous le champ Date
+- **Plusieurs erreurs**
+  - *Étant donné* un formulaire avec un libellé vide, le montant « abc » et « Choisir… » sélectionné
+  - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+  - *Alors* les messages `libelle-vide`, `montant-invalide` et `payeur-manquant` s'affichent, chacun sous son champ
+- **31ᵉ caractère tapé**
+  - *Étant donné* un champ Libellé contenant 30 caractères
+  - *Quand* l'utilisateur tape un 31ᵉ caractère
+  - *Alors* le champ contient toujours les 30 mêmes caractères
+  - *Et* le message `libelle-trop-long` s'affiche sous le champ
+- **Texte trop long collé**
+  - *Étant donné* un champ Libellé vide
+  - *Quand* l'utilisateur y colle un texte de 40 caractères
+  - *Alors* le champ contient les 30 premiers caractères de ce texte
+  - *Et* le message `libelle-trop-long` s'affiche sous le champ
+- **Disparition d'un message**
+  - *Étant donné* les messages `libelle-vide` et `montant-invalide` affichés
+  - *Quand* l'utilisateur modifie le champ Montant
+  - *Alors* le message `montant-invalide` disparaît
+  - *Et* le message `libelle-vide` reste affiché
+
+*Tri*
+
+- **Date décroissante**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* l'utilisateur crée, dans cet ordre, des dépenses datées du 10/12/2026, du 14/12/2026 et du 12/12/2026
+  - *Alors* la liste les affiche dans l'ordre 14/12/2026, 12/12/2026, 10/12/2026
+- **Même date**
+  - *Étant donné* un groupe contenant « Anne »
+  - *Quand* l'utilisateur crée « Pain », puis « Fromage », tous deux datés du 14/12/2026
+  - *Alors* « Fromage » est au-dessus de « Pain »
+
+*Pagination*
+
+- **Cinq dépenses ou moins**
+  - *Étant donné* un groupe avec 5 dépenses
+  - *Quand* la page s'affiche
+  - *Alors* les 5 dépenses sont affichées
+  - *Et* ni `afficher-plus` ni `afficher-moins` n'apparaît
+- **Au-delà de cinq**
+  - *Étant donné* un groupe avec 7 dépenses
+  - *Quand* la page s'affiche
+  - *Alors* les 5 premières dépenses de la liste triée sont affichées
+  - *Et* le bouton `afficher-plus` apparaît
+- **Afficher plus**
+  - *Étant donné* un groupe avec 12 dépenses, dont 5 affichées
+  - *Quand* l'utilisateur clique sur `afficher-plus`
+  - *Alors* les 12 dépenses sont affichées
+  - *Et* le bouton `afficher-plus` a disparu et le bouton `afficher-moins` apparaît
+- **Afficher moins**
+  - *Étant donné* un groupe avec 12 dépenses, toutes affichées
+  - *Quand* l'utilisateur clique sur `afficher-moins`
+  - *Alors* les 5 premières dépenses sont affichées
+  - *Et* le bouton `afficher-plus` apparaît, et `afficher-moins` a disparu
+- **Liste dépliée conservée après une création**
+  - *Étant donné* un groupe avec 10 dépenses, toutes affichées après un clic sur `afficher-plus`
+  - *Quand* l'utilisateur crée une 11ᵉ dépense
+  - *Alors* les 11 dépenses sont affichées
+  - *Et* le bouton `afficher-moins` est toujours là
+
+*Modifier une dépense*
+
+- **Ouverture**
+  - *Étant donné* une dépense « Courses » du 14/12/2026, de 1 234,50 €, payée par Anne
+  - *Quand* l'utilisateur clique sur « Modifier » dans sa ligne
+  - *Alors* la date, le libellé, le montant et le payeur de la ligne sont remplacés par des champs préremplis : la date 14/12/2026, « Courses », « 1234,50 » (virgule, deux décimales, sans séparateur de milliers) et Anne sélectionnée
+  - *Et* les boutons « Modifier » et « Supprimer » sont remplacés par « Valider » et « Annuler »
+- **Modification valide**
+  - *Étant donné* la ligne de « Courses » en modification
+  - *Quand* l'utilisateur remplace le montant par « 15 » puis clique sur « Valider »
+  - *Alors* la ligne affiche « 15,00 € »
+  - *Et* la ligne est refermée
+- **Nouvelle date**
+  - *Étant donné* une dépense « Pain » du 10/12/2026 créée avant une dépense « Fromage » du 12/12/2026
+  - *Quand* l'utilisateur modifie la date de « Pain » en 12/12/2026 et valide
+  - *Alors* « Fromage » reste au-dessus de « Pain » (le rang de création départage)
+- **Mêmes règles qu'à la création**
+  - *Étant donné* une ligne en modification
+  - *Quand* l'utilisateur y fait les saisies des critères de *Saisie refusée*, ainsi que celle de « Normalisation du libellé », puis clique sur « Valider »
+  - *Alors* la ligne réagit comme le formulaire de création, les messages s'affichant sous les champs de la ligne
+  - *Et* en cas de refus, la ligne reste ouverte avec sa saisie et la dépense n'est pas modifiée
+- **Annulation**
+  - *Étant donné* la ligne de « Courses » en modification, avec le libellé remplacé par « Taxi »
+  - *Quand* l'utilisateur clique sur « Annuler » ou appuie sur Échap
+  - *Alors* la ligne affiche de nouveau « Courses »
+  - *Et* la ligne est refermée
+- **Touche Entrée sans effet**
+  - *Étant donné* la ligne de « Courses » en modification, avec le libellé remplacé par « Taxi »
+  - *Quand* l'utilisateur appuie sur Entrée
+  - *Alors* la dépense n'est pas modifiée
+  - *Et* la ligne reste ouverte avec sa saisie
+- **Une seule action ouverte sur la page** (règle du cadre)
+  - *Étant donné* un groupe contenant « Anne », avec la ligne de la dépense « Pain » en modification et le libellé remplacé par « Baguette »
+  - *Quand* l'utilisateur clique sur « Renommer » dans la ligne d'Anne
+  - *Alors* la ligne de « Pain » est refermée et affiche toujours « Pain »
+  - *Et* le renommage d'Anne est ouvert
+- **Liste dépliée conservée après une modification**
+  - *Étant donné* 12 dépenses, toutes affichées
+  - *Quand* l'utilisateur modifie l'une d'elles et valide
+  - *Alors* les 12 dépenses sont toujours affichées
+  - *Et* le bouton `afficher-moins` est toujours là
+- **Sur mobile**
+  - *Étant donné* une largeur de 360 px et une ligne en modification
+  - *Quand* la page s'affiche
+  - *Alors* les champs de la ligne sont les uns sous les autres
+  - *Et* la page ne défile pas horizontalement
+
+*Supprimer une dépense*
+
+- **Demande de confirmation**
+  - *Étant donné* une dépense « Courses » du 14/12/2026
+  - *Quand* l'utilisateur clique sur « Supprimer » dans sa ligne
+  - *Alors* les boutons « Modifier » et « Supprimer » sont remplacés par le texte `confirmer-suppression` (avec « Courses » pour {libellé} et « 14/12/2026 » pour {date}) et les boutons « Supprimer » et « Annuler »
+  - *Et* la date, le libellé, le montant et le payeur restent affichés
+  - *Et* aucune fenêtre du navigateur ne s'ouvre
+- **Suppression confirmée**
+  - *Étant donné* les dépenses « Pain », « Fromage » et « Vin », avec la confirmation de suppression de « Fromage » affichée
+  - *Quand* l'utilisateur clique sur « Supprimer » dans cette demande
+  - *Alors* la liste affiche « Pain » et « Vin », dans le même ordre qu'avant
+- **Suppression annulée**
+  - *Étant donné* la confirmation de suppression de « Courses » affichée
+  - *Quand* l'utilisateur clique sur « Annuler »
+  - *Alors* « Courses » est toujours dans la liste
+  - *Et* sa ligne montre de nouveau les boutons « Modifier » et « Supprimer »
+- **Dernière dépense supprimée**
+  - *Étant donné* une seule dépense
+  - *Quand* l'utilisateur la supprime et confirme
+  - *Alors* la zone Dépenses affiche le texte `aucune-depense`
+- **Liste dépliée conservée après une suppression**
+  - *Étant donné* 12 dépenses, toutes affichées
+  - *Quand* l'utilisateur en supprime une
+  - *Alors* les 11 dépenses restantes sont affichées
+  - *Et* le bouton `afficher-moins` est toujours là
+- **Retour à cinq dépenses**
+  - *Étant donné* 6 dépenses, toutes affichées après un clic sur `afficher-plus`
+  - *Quand* l'utilisateur en supprime une
+  - *Alors* les 5 dépenses restantes sont affichées
+  - *Et* ni `afficher-plus` ni `afficher-moins` n'apparaît
+
+*Liens avec les participants*
+
+- **Payeur sous son nom actuel**
+  - *Étant donné* une dépense payée par Anne
+  - *Quand* l'utilisateur renomme Anne en « Annie »
+  - *Alors* la ligne de la dépense affiche « Annie »
+  - *Et* la liste déroulante Payeur propose « Annie » à la place d'Anne
+- **Renommage pendant une saisie**
+  - *Étant donné* Bruno choisi comme payeur dans le formulaire de création, avec d'autres champs remplis
+  - *Quand* l'utilisateur renomme Bruno en « Benoît »
+  - *Alors* « Benoît » est sélectionné
+  - *Et* les autres champs gardent leur saisie
+- **Nouveau participant**
+  - *Étant donné* « Anne » et « Bruno », avec Bruno choisi comme payeur dans le formulaire de création
+  - *Quand* l'utilisateur ajoute « Chloé »
+  - *Alors* la liste déroulante propose « Choisir… », Anne, Bruno, Chloé
+  - *Et* Bruno est toujours sélectionné
+- **Retrait d'un payeur refusé**
+  - *Étant donné* « Anne » et « Bruno », Anne étant payeuse d'au moins une dépense
+  - *Quand* l'utilisateur clique sur « Retirer » dans la ligne d'Anne
+  - *Alors* le texte `retrait-payeur-refuse` (avec « Anne » pour {nom}) s'affiche dans la ligne d'Anne, sans demande de confirmation
+  - *Et* Anne est toujours dans la liste
+  - *Et* le message disparaît au clic suivant sur n'importe quel bouton de la page
+- **Retrait d'un participant qui n'a rien payé**
+  - *Étant donné* « Anne » et « Bruno », Anne étant payeuse d'une dépense et Bruno d'aucune
+  - *Quand* l'utilisateur clique sur « Retirer » dans la ligne de Bruno
+  - *Alors* la demande de confirmation de la fonctionnalité 1 s'affiche
+- **Retrait possible après suppression de ses dépenses**
+  - *Étant donné* Anne, payeuse d'une seule dépense
+  - *Quand* l'utilisateur supprime cette dépense, puis clique sur « Retirer » dans la ligne d'Anne
+  - *Alors* la demande de confirmation de la fonctionnalité 1 s'affiche
+- **Payeur choisi puis retiré avant l'enregistrement**
+  - *Étant donné* « Anne » et « Bruno », sans dépense payée par Bruno, et un formulaire de création rempli avec Bruno choisi comme payeur, sans avoir cliqué sur « Ajouter la dépense »
+  - *Quand* l'utilisateur retire Bruno du groupe
+  - *Alors* Bruno n'est plus proposé dans la liste déroulante et « Choisir… » est sélectionné
+  - *Et* le libellé, le montant et la date gardent leur saisie
+- **Dernier participant retiré pendant une saisie**
+  - *Étant donné* un groupe contenant seulement « Anne », sans dépense, et un formulaire de création contenant « Courses » et « 12 »
+  - *Quand* l'utilisateur retire Anne, puis ajoute « Bruno »
+  - *Alors* entre les deux, la zone Nouvelle dépense affiche `formulaire-sans-participant` à la place du formulaire
+  - *Et* le formulaire réapparaît à son état initial : Libellé et Montant vides, « Choisir… » sélectionné, date du jour
+
+#### Pour les fonctionnalités suivantes
+
+- **Fonctionnalité 3** : chaque dépense est divisée à parts égales entre tous les participants. Les centimes restants sont attribués un par un aux premiers participants dans l'ordre d'ajout : 10,00 € entre A, B et C donne 3,34 € / 3,33 € / 3,33 €. La somme des parts est toujours égale au montant, au centime près. Les soldes se mettent à jour après la création, la modification et la suppression d'une dépense. Les montants s'affichent au format du critère « Montants acceptés » de la fonctionnalité 2 (« 1 234,50 € »).
+- **Fonctionnalité 4** : les remboursements se mettent à jour après la création, la modification et la suppression d'une dépense.
+- **Fonctionnalité 5** : les dépenses sont conservées après rechargement et font partie de l'export (libellé, montant, identifiant du payeur, date, rang de création).
 
 ### 3. Afficher les soldes
 
@@ -269,15 +528,13 @@ Critères d'acceptation provisoires :
 - Quand plusieurs listes ont le même nombre minimal de virements, l'appli choisit toujours la même pour les mêmes données : même affichage à chaque mise à jour et après rechargement.
 - Le calcul reste instantané pour 5 participants (moins de 100 ms (repère, à confirmer en E2)).
 
-### 5. Sauvegarder, exporter et importer
+### 5. Sauvegarder et exporter
 
-Conserver le groupe entre deux visites et pouvoir le sauvegarder ou le déplacer sur un autre appareil.
+Conserver le groupe entre deux visites et pouvoir en télécharger une copie.
 
 Critères d'acceptation provisoires :
 - Toute modification est enregistrée automatiquement dans le navigateur ; après rechargement de la page, participants et dépenses sont identiques.
 - Le bouton « Exporter » télécharge un fichier JSON contenant les participants et les dépenses, nommé `payshare-AAAA-MM-JJ.json`.
-- Le bouton « Importer » ouvre un sélecteur de fichier ; après confirmation, le fichier remplace le groupe en cours et l'affichage reflète les données importées.
-- Un fichier invalide (pas du JSON, structure inattendue, plus de 5 participants, montant incorrect…) est refusé avec un message, sans modifier le groupe en cours.
 - Le bouton « Réinitialiser » efface le groupe après confirmation ; la page revient à son état vide.
 
 ## Hors périmètre
@@ -291,6 +548,7 @@ Critères d'acceptation provisoires :
 - Paiement ou lien vers un service de paiement.
 - Autres langues que le français.
 - Direction visuelle et accessibilité.
+- Import d'un fichier : l'export sert de copie, il ne se recharge pas dans PayShare.
 
 ## Définition de « fini »
 
@@ -298,14 +556,14 @@ Le projet est fini quand :
 
 1. Le site est publié sur GitHub Pages et fonctionne sans serveur ni compte, dans une version récente de Chrome, sur mobile et sur ordinateur. Firefox et Safari ne sont pas vérifiés.
 2. Chaque critère d'acceptation validé est couvert par au moins un test qui passe avec `npm test`, sur trois niveaux :
-   - **calcul et règles du groupe** (`node:test`) : parts, arrondis, soldes et remboursements, dont la comparaison avec une recherche exhaustive ; règles d'ajout, de renommage et de retrait des participants ;
-   - **interface** (Playwright) : chaque effet visible attendu est vérifié dans la page (ex. une dépense créée est bien présente dans la liste, un message d'erreur s'affiche pour un montant invalide, le bouton « Afficher X autres dépenses » porte le bon X) ;
-   - **parcours** (Playwright) : au moins un scénario de bout en bout, en largeur ordinateur et en largeur mobile — créer le groupe, saisir des dépenses, lire soldes et remboursements, recharger, exporter puis réimporter.
+   - **calcul et règles du groupe** (`node:test`) : parts, arrondis, soldes et remboursements, dont la comparaison avec une recherche exhaustive ; règles d'ajout, de renommage et de retrait des participants ; règles de création, de modification et de suppression des dépenses, et de validation de leurs champs ;
+   - **interface** (Playwright) : chaque effet visible attendu est vérifié dans la page (ex. une dépense créée est bien présente dans la liste, un message d'erreur s'affiche pour un montant invalide, un clic sur « Afficher plus » affiche toutes les dépenses) ;
+   - **parcours** (Playwright) : au moins un scénario de bout en bout, en largeur ordinateur et en largeur mobile — créer le groupe, saisir des dépenses, lire soldes et remboursements, recharger, puis exporter.
 3. Le README explique ce que fait PayShare, donne le lien du site et la commande pour lancer les tests.
 
 ## Annexe — Textes de l'interface
 
-Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant.
+Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant, `{libellé}` et `{date}` par le libellé et la date (JJ/MM/AAAA) de la dépense. Dans les textes F2, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) ; celle avant « € », « ? » et « : », et celles à l'intérieur des guillemets « », sont des espaces insécables (U+00A0).
 
 | Identifiant | Texte | Utilisé par |
 |---|---|---|
@@ -316,3 +574,14 @@ Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lett
 | `participants-max` | Le groupe compte déjà 5 participants, le maximum. | F1 |
 | `confirmer-retrait` | Retirer {nom} du groupe ? Ses parts seront réparties entre les autres participants. | F1 |
 | `formulaire-sans-participant` | Ajoute au moins un participant pour saisir une dépense. | F1 |
+| `aucune-depense` | Aucune dépense pour l'instant. | F2 |
+| `libelle-vide` | Saisis un libellé. | F2 |
+| `libelle-trop-long` | 30 caractères maximum. | F2 |
+| `montant-invalide` | Saisis un montant positif, avec au plus 2 décimales. | F2 |
+| `montant-trop-grand` | 99 999,99 € maximum. | F2 |
+| `payeur-manquant` | Choisis le payeur. | F2 |
+| `date-vide` | Choisis une date. | F2 |
+| `retrait-payeur-refuse` | {nom} a payé au moins une dépense : modifie ou supprime ces dépenses avant de retirer {nom}. | F2 |
+| `confirmer-suppression` | Supprimer la dépense « {libellé} » du {date} ? | F2 |
+| `afficher-plus` | Afficher plus | F2 |
+| `afficher-moins` | Afficher moins | F2 |

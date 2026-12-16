@@ -1,6 +1,7 @@
 // Point d'entrée de l'affichage (module ES) : relie la page aux règles du groupe.
 import {
-  createGroup, addParticipant, renameParticipant, removeParticipant, NAME_MAX_LENGTH, MAX_PARTICIPANTS,
+  createGroup, addParticipant, renameParticipant, removeParticipant, addExpense, updateExpense, removeExpense,
+  NAME_MAX_LENGTH, LABEL_MAX_LENGTH, MAX_PARTICIPANTS,
 } from './groupe.js';
 
 // Textes de l'annexe de SPEC.md, par identifiant.
@@ -13,17 +14,48 @@ const TEXTS = {
   'confirmer-retrait': (name) =>
     `Retirer ${name} du groupe ? Ses parts seront réparties entre les autres participants.`,
   'formulaire-sans-participant': 'Ajoute au moins un participant pour saisir une dépense.',
+  'retrait-payeur-refuse': (name) =>
+    `${name} a payé au moins une dépense : modifie ou supprime ces dépenses avant de retirer ${name}.`,
+  'aucune-depense': 'Aucune dépense pour l\'instant.',
+  'libelle-vide': 'Saisis un libellé.',
+  'libelle-trop-long': '30 caractères maximum.',
+  'montant-invalide': 'Saisis un montant positif, avec au plus 2 décimales.',
+  'montant-trop-grand': '99 999,99 € maximum.',
+  'payeur-manquant': 'Choisis le payeur.',
+  'date-vide': 'Choisis une date.',
+  'confirmer-suppression': (label, date) => `Supprimer la dépense « ${label} » du ${date} ?`,
+  'afficher-plus': 'Afficher plus',
+  'afficher-moins': 'Afficher moins',
 };
 
+const PAGE_SIZE = 5;
+const FIELD_NAMES = { label: 'Libellé', amount: 'Montant (€)', payerId: 'Payeur', date: 'Date' };
+
 let group = createGroup();
-// Ligne en cours d'édition : null, ou { mode: 'rename' | 'remove', id }. Une seule à la fois.
+// Action ouverte, une seule sur toute la page : null, ou { mode, id } avec mode
+// 'rename' | 'remove' (participant) ou 'edit' | 'delete' (dépense).
 let editing = null;
+// Ligne de l'action ouverte, repérée à l'affichage.
+let openRow = null;
+// Participant dont le retrait vient d'être refusé : message effacé au clic suivant sur un bouton.
+let refusedId = null;
+// Liste des dépenses dépliée : remise à false seulement par « Afficher moins ».
+let showAll = false;
 
 const list = document.getElementById('liste-participants');
 const addField = document.getElementById('champ-ajout');
 const addButton = document.getElementById('bouton-ajouter');
 const addMessage = document.getElementById('message-ajout');
 const expenseMessage = document.getElementById('message-depense');
+const expenseForm = document.getElementById('formulaire-depense');
+const expenseList = document.getElementById('liste-depenses');
+
+// Fournit U+202F entre les milliers et U+00A0 avant « € », comme l'exige SPEC.md.
+const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+const formatAmount = (cents) => euros.format(cents / 100);
+const formatDate = (date) => date.split('-').reverse().join('/');
+// Date locale du navigateur, au format AAAA-MM-JJ du sélecteur de date.
+const today = () => new Date().toLocaleDateString('sv-SE');
 
 // Crée un élément avec son texte (textContent : un nom n'est jamais du HTML).
 function element(tag, text = '') {
@@ -43,13 +75,23 @@ function edit(mode, id) {
   render();
 }
 
+// Ouvre l'action si elle concerne cette ligne : renvoie son mode, ou null.
+function modeOf(id, li) {
+  if (editing?.id !== id) return null;
+  openRow = li;
+  li.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') edit(null);
+  });
+  return editing.mode;
+}
+
 function participantRow(participant) {
   const li = element('li');
-  const mode = editing?.id === participant.id ? editing.mode : null;
+  const mode = modeOf(participant.id, li);
   if (mode === 'remove') {
     // Le nom reste affiché : la confirmation remplace seulement les boutons.
     const remove = () => {
-      group = removeParticipant(group, participant.id);
+      ({ group } = removeParticipant(group, participant.id));
       edit(null);
     };
     li.append(
@@ -61,19 +103,23 @@ function participantRow(participant) {
     return li;
   }
   if (mode !== 'rename') {
+    // removeParticipant sert seulement à savoir si le retrait est refusé : il n'a lieu qu'à la confirmation.
+    const askRemove = () => {
+      if (!removeParticipant(group, participant.id).error) return edit('remove', participant.id);
+      refusedId = participant.id;
+      render();
+    };
     li.append(
       element('span', participant.name),
       button('Renommer', () => edit('rename', participant.id)),
-      button('Retirer', () => edit('remove', participant.id)),
+      button('Retirer', askRemove),
     );
+    if (refusedId === participant.id) li.append(element('span', TEXTS['retrait-payeur-refuse'](participant.name)));
     return li;
   }
   const field = Object.assign(element('input'), { type: 'text', value: participant.name });
   const message = Object.assign(element('p'), { className: 'erreur' });
-  field.addEventListener('input', () => limitName(field, message));
-  field.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') edit(null);
-  });
+  field.addEventListener('input', () => limitLength(field, message, NAME_MAX_LENGTH, 'nom-trop-long'));
   const validate = () => {
     const result = renameParticipant(group, participant.id, field.value);
     if (result.error) {
@@ -89,18 +135,107 @@ function participantRow(participant) {
 
 // Coupe la saisie à la longueur maximale, plutôt qu'un attribut maxlength :
 // celui-ci bloquerait la frappe sans événement, donc sans pouvoir afficher le message.
-function limitName(field, message) {
-  const tooLong = field.value.length > NAME_MAX_LENGTH;
-  if (tooLong) field.value = field.value.slice(0, NAME_MAX_LENGTH);
-  message.textContent = tooLong ? TEXTS['nom-trop-long'] : '';
+function limitLength(field, message, max, errorId) {
+  const tooLong = field.value.length > max;
+  if (tooLong) field.value = field.value.slice(0, max);
+  message.textContent = tooLong ? TEXTS[errorId] : '';
+}
+
+// Options du Payeur, en gardant le payeur choisi s'il est toujours dans le groupe.
+function fillPayers(select, selectedId) {
+  select.replaceChildren(
+    new Option('Choisir…', ''),
+    ...group.participants.map((participant) =>
+      new Option(participant.name, participant.id, false, participant.id === selectedId)),
+  );
+}
+
+let fieldCount = 0;
+
+// Champs d'une dépense (création ou modification), dans l'ordre des clés reçues :
+// chacun dans son bloc, avec son libellé et son message d'erreur en dessous.
+function expenseInputs(keys, values) {
+  const inputs = {};
+  const messages = {};
+  const blocks = keys.map((key) => {
+    const input = key === 'payerId'
+      ? element('select')
+      : Object.assign(element('input'), { type: key === 'date' ? 'date' : 'text' });
+    input.id = `champ-depense-${fieldCount += 1}`;
+    const label = Object.assign(element('label', FIELD_NAMES[key]), { htmlFor: input.id });
+    const message = Object.assign(element('p'), { className: 'erreur' });
+    input.addEventListener('input', () => {
+      message.textContent = '';
+    });
+    if (key === 'label') {
+      input.addEventListener('input', () => limitLength(input, message, LABEL_MAX_LENGTH, 'libelle-trop-long'));
+    }
+    if (key === 'payerId') fillPayers(input, values.payerId);
+    else input.value = values[key];
+    inputs[key] = input;
+    messages[key] = message;
+    const block = element('div');
+    block.append(label, input, message);
+    return block;
+  });
+  const read = () => Object.fromEntries(keys.map((key) => [key, inputs[key].value]));
+  // Affiche les erreurs renvoyées par addExpense ou updateExpense ; vrai s'il y en a.
+  const showErrors = (errors = {}) => {
+    for (const key of keys) messages[key].textContent = TEXTS[errors[key]] ?? '';
+    return Object.keys(errors).length > 0;
+  };
+  return { blocks, inputs, read, showErrors };
+}
+
+function expenseRow(expense) {
+  const li = element('li');
+  const mode = modeOf(expense.id, li);
+  if (mode === 'edit') {
+    const form = expenseInputs(['date', 'label', 'amount', 'payerId'], {
+      ...expense, amount: (expense.amount / 100).toFixed(2).replace('.', ','),
+    });
+    const validate = () => {
+      const result = updateExpense(group, expense.id, form.read());
+      if (form.showErrors(result.errors)) return;
+      group = result.group;
+      edit(null);
+    };
+    li.append(...form.blocks, button('Valider', validate), button('Annuler', () => edit(null)));
+    return li;
+  }
+  li.append(
+    element('span', formatDate(expense.date)),
+    element('span', expense.label),
+    element('span', formatAmount(expense.amount)),
+    element('span', group.participants.find((participant) => participant.id === expense.payerId)?.name),
+  );
+  if (mode === 'delete') {
+    const remove = () => {
+      group = removeExpense(group, expense.id);
+      edit(null);
+    };
+    li.append(
+      element('span', TEXTS['confirmer-suppression'](expense.label, formatDate(expense.date))),
+      button('Supprimer', remove),
+      button('Annuler', () => edit(null)),
+    );
+    return li;
+  }
+  li.append(button('Modifier', () => edit('edit', expense.id)), button('Supprimer', () => edit('delete', expense.id)));
+  return li;
 }
 
 function render() {
+  openRow = null;
   const full = group.participants.length >= MAX_PARTICIPANTS;
   addField.disabled = addButton.disabled = full;
   addMessage.textContent = full ? TEXTS['participants-max'] : '';
   const empty = group.participants.length === 0;
   expenseMessage.textContent = empty ? TEXTS['formulaire-sans-participant'] : '';
+  expenseForm.hidden = empty;
+  if (empty) resetNewExpense();
+  fillPayers(newExpense.inputs.payerId, newExpense.inputs.payerId.value);
+  renderExpenses();
 
   if (empty) {
     list.replaceChildren(element('p', TEXTS['aucun-participant']));
@@ -111,7 +246,45 @@ function render() {
   list.replaceChildren(ul);
 }
 
-addField.addEventListener('input', () => limitName(addField, addMessage));
+function renderExpenses() {
+  if (group.expenses.length === 0) {
+    expenseList.replaceChildren(element('p', TEXTS['aucune-depense']));
+    return;
+  }
+  // Date décroissante ; à date égale, la dernière créée en haut (tri stable sur l'ordre inversé).
+  const sorted = [...group.expenses].reverse().sort((a, b) => b.date.localeCompare(a.date));
+  const shown = showAll ? sorted : sorted.slice(0, PAGE_SIZE);
+  const ul = element('ul');
+  ul.append(...shown.map(expenseRow));
+  expenseList.replaceChildren(ul);
+  if (sorted.length > PAGE_SIZE) {
+    const toggle = () => {
+      showAll = !showAll;
+      renderExpenses();
+    };
+    expenseList.append(button(TEXTS[showAll ? 'afficher-moins' : 'afficher-plus'], toggle));
+  }
+}
+
+const NEW_EXPENSE = () => ({ label: '', amount: '', payerId: '', date: today() });
+const newExpense = expenseInputs(['label', 'amount', 'payerId', 'date'], NEW_EXPENSE());
+expenseForm.prepend(...newExpense.blocks);
+
+// Le payeur revient à « Choisir… » quand render() reconstruit ses options.
+function resetNewExpense() {
+  for (const [key, value] of Object.entries(NEW_EXPENSE())) newExpense.inputs[key].value = value;
+  newExpense.showErrors();
+}
+
+document.getElementById('bouton-ajouter-depense').addEventListener('click', () => {
+  const result = addExpense(group, newExpense.read());
+  if (newExpense.showErrors(result.errors)) return;
+  group = result.group;
+  resetNewExpense();
+  render();
+});
+
+addField.addEventListener('input', () => limitLength(addField, addMessage, NAME_MAX_LENGTH, 'nom-trop-long'));
 
 addButton.addEventListener('click', () => {
   const result = addParticipant(group, addField.value);
@@ -123,5 +296,18 @@ addButton.addEventListener('click', () => {
   addField.value = '';
   render();
 });
+
+// Règle du cadre : un clic sur un bouton hors de l'action ouverte la referme sans
+// rien enregistrer ; tout clic sur un bouton efface le refus de retrait.
+// Écouté en phase de capture, donc avant l'action du bouton.
+document.addEventListener('click', (event) => {
+  const clicked = event.target.closest('button');
+  if (!clicked) return;
+  const close = editing && !openRow?.contains(clicked);
+  if (!close && !refusedId) return;
+  if (close) editing = null;
+  refusedId = null;
+  render();
+}, true);
 
 render();
