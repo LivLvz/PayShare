@@ -17,9 +17,23 @@ body {
   color: #c00;
 }
 
+.nom-et-solde {
+  display: flex;
+  gap: 1rem;
+  white-space: nowrap;
+}
+
+/* Le nom seul rétrécit (overflow) : le solde reste entier. */
+.nom-et-solde > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Mobile (par défaut) : une colonne, dans l'ordre du HTML. */
 main {
   display: grid;
+  /* Sans minmax(0, …), un long nom élargirait la colonne au lieu d'être tronqué. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 

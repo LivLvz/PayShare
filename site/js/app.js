@@ -3,6 +3,8 @@ import {
   createGroup, addParticipant, renameParticipant, removeParticipant, addExpense, updateExpense, removeExpense,
   NAME_MAX_LENGTH, LABEL_MAX_LENGTH, MAX_PARTICIPANTS,
 } from './groupe.js';
+import { computeBalances } from './calcul.js';
+import { formatAmount, formatBalance } from './format.js';
 
 // Textes de l'annexe de SPEC.md, par identifiant.
 const TEXTS = {
@@ -26,6 +28,9 @@ const TEXTS = {
   'confirmer-suppression': (label, date) => `Supprimer la dépense « ${label} » du ${date} ?`,
   'afficher-plus': 'Afficher plus',
   'afficher-moins': 'Afficher moins',
+  'solde': (amount) => `Solde\u00A0: ${amount}`,
+  'total-paye': (amount) => `Payé\u00A0: ${amount}`,
+  'part': (amount) => `Part\u00A0: ${amount}`,
 };
 
 const PAGE_SIZE = 5;
@@ -50,9 +55,6 @@ const expenseMessage = document.getElementById('message-depense');
 const expenseForm = document.getElementById('formulaire-depense');
 const expenseList = document.getElementById('liste-depenses');
 
-// Fournit U+202F entre les milliers et U+00A0 avant « € », comme l'exige SPEC.md.
-const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const formatAmount = (cents) => euros.format(cents / 100);
 const formatDate = (date) => date.split('-').reverse().join('/');
 // Date locale du navigateur, au format AAAA-MM-JJ du sélecteur de date.
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -85,7 +87,7 @@ function modeOf(id, li) {
   return editing.mode;
 }
 
-function participantRow(participant) {
+function participantRow(participant, { paid, share, balance }) {
   const li = element('li');
   const mode = modeOf(participant.id, li);
   if (mode === 'remove') {
@@ -109,8 +111,12 @@ function participantRow(participant) {
       refusedId = participant.id;
       render();
     };
+    const heading = Object.assign(element('div'), { className: 'nom-et-solde' });
+    heading.append(element('span', participant.name), element('span', TEXTS['solde'](formatBalance(balance))));
     li.append(
-      element('span', participant.name),
+      heading,
+      element('div', TEXTS['total-paye'](formatAmount(paid))),
+      element('div', TEXTS['part'](formatAmount(share))),
       button('Renommer', () => edit('rename', participant.id)),
       button('Retirer', askRemove),
     );
@@ -242,7 +248,8 @@ function render() {
     return;
   }
   const ul = element('ul');
-  ul.append(...group.participants.map(participantRow));
+  const balances = computeBalances(group);
+  ul.append(...group.participants.map((participant, index) => participantRow(participant, balances[index])));
   list.replaceChildren(ul);
 }
 
