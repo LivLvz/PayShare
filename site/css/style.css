@@ -23,10 +23,11 @@ body {
   white-space: nowrap;
 }
 
-/* Le nom seul rétrécit (overflow) : le solde reste entier. */
+/* Le nom seul rétrécit (overflow, et min-width pour le champ de renommage) : le solde reste entier. */
 .nom-et-solde > :first-child {
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* Mobile (par défaut) : une colonne, dans l'ordre du HTML. */

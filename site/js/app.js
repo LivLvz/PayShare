@@ -90,14 +90,26 @@ function modeOf(id, li) {
 function participantRow(participant, { paid, share, balance }) {
   const li = element('li');
   const mode = modeOf(participant.id, li);
+  // Nom (ou champ de renommage) et montants, affichés quelle que soit l'action ouverte.
+  // underName : placé juste sous la ligne du nom (message d'erreur du renommage).
+  const appendSummary = (nameNode, ...underName) => {
+    const heading = Object.assign(element('div'), { className: 'nom-et-solde' });
+    heading.append(nameNode, element('span', TEXTS['solde'](formatBalance(balance))));
+    li.append(
+      heading,
+      ...underName,
+      element('div', TEXTS['total-paye'](formatAmount(paid))),
+      element('div', TEXTS['part'](formatAmount(share))),
+    );
+  };
   if (mode === 'remove') {
     // Le nom reste affiché : la confirmation remplace seulement les boutons.
     const remove = () => {
       ({ group } = removeParticipant(group, participant.id));
       edit(null);
     };
+    appendSummary(element('span', participant.name));
     li.append(
-      element('span', participant.name),
       element('span', TEXTS['confirmer-retrait'](participant.name)),
       button('Retirer', remove),
       button('Annuler', () => edit(null)),
@@ -111,15 +123,8 @@ function participantRow(participant, { paid, share, balance }) {
       refusedId = participant.id;
       render();
     };
-    const heading = Object.assign(element('div'), { className: 'nom-et-solde' });
-    heading.append(element('span', participant.name), element('span', TEXTS['solde'](formatBalance(balance))));
-    li.append(
-      heading,
-      element('div', TEXTS['total-paye'](formatAmount(paid))),
-      element('div', TEXTS['part'](formatAmount(share))),
-      button('Renommer', () => edit('rename', participant.id)),
-      button('Retirer', askRemove),
-    );
+    appendSummary(element('span', participant.name));
+    li.append(button('Renommer', () => edit('rename', participant.id)), button('Retirer', askRemove));
     if (refusedId === participant.id) li.append(element('span', TEXTS['retrait-payeur-refuse'](participant.name)));
     return li;
   }
@@ -135,7 +140,8 @@ function participantRow(participant, { paid, share, balance }) {
     group = result.group;
     edit(null);
   };
-  li.append(field, button('Valider', validate), button('Annuler', () => edit(null)), message);
+  appendSummary(field, message);
+  li.append(button('Valider', validate), button('Annuler', () => edit(null)));
   return li;
 }
 
