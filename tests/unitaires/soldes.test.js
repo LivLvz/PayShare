@@ -20,7 +20,7 @@ async function compute(names, expenses) {
       ({ id: `depense-${index}`, label: 'Courses', amount, payerId, date })),
   });
   const pick = (key) => Object.fromEntries(results.map((result) => [result.id, result[key]]));
-  return { shares: pick('share'), balances: pick('balance') };
+  return { paid: pick('paid'), shares: pick('share'), balances: pick('balance') };
 }
 
 test('La part est la même pour tous, quel que soit le payeur', async () => {
@@ -69,4 +69,25 @@ test('Une dépense datée dans le futur compte comme les autres', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-15T12:00:00') });
   const { balances } = await compute(['Anne', 'Bruno'], [['Anne', 2000, '2030-01-01']]);
   assert.deepEqual(balances, { Anne: 1000, Bruno: -1000 });
+});
+
+test('Sans dépense, les trois montants valent 0,00 €', async () => {
+  const { paid, shares, balances } = await compute(['Anne', 'Bruno'], []);
+  assert.deepEqual(paid, { Anne: 0, Bruno: 0 });
+  assert.deepEqual(shares, { Anne: 0, Bruno: 0 });
+  assert.deepEqual(balances, { Anne: 0, Bruno: 0 });
+});
+
+test('Un participant seul a un solde nul', async () => {
+  const { paid, shares, balances } = await compute(['Anne'], [['Anne', 1250]]);
+  assert.deepEqual(paid, { Anne: 1250 });
+  assert.deepEqual(shares, { Anne: 1250 });
+  assert.deepEqual(balances, { Anne: 0 });
+});
+
+test('Les totaux n\'ont pas de plafond', async () => {
+  const { paid, shares, balances } = await compute(['Anne', 'Bruno'], [['Anne', 9999999], ['Anne', 9999999]]);
+  assert.equal(paid.Anne, 19999998);
+  assert.equal(shares.Anne, 9999999);
+  assert.deepEqual(balances, { Anne: 9999999, Bruno: -9999999 });
 });

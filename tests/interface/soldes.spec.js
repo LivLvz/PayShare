@@ -1,7 +1,9 @@
 // Fonctionnalité 3 — Afficher les soldes : critères d'acceptation de SPEC.md,
 // vérifiés dans la page. Un describe par groupe de critères.
 import { test, expect } from '@playwright/test';
-import { addParticipants, rowOf, nameIn, expectBelow } from './aides-participants.js';
+import {
+  addParticipants, removeParticipant, participantRows, rowOf, nameIn, expectBelow,
+} from './aides-participants.js';
 
 const HEIGHT = 800;
 const TOLERANCE = 1; // px, pour les arrondis de positionnement
@@ -121,6 +123,151 @@ test.describe('Affichage', () => {
       }
       await expectFullyShown(balance);
       await expectBeside(name, balance);
+    });
+  }
+});
+
+const MINUS = '\u2212';
+
+// Vérifie les montants donnés, caractère pour caractère, dans la ligne du participant.
+async function expectAmounts(page, name, { balance, paid, share }) {
+  for (const [title, amount] of [['Solde', balance], ['Payé', paid], ['Part', share]]) {
+    if (amount === undefined) continue;
+    const pattern = `${title}\u00A0: ${amount.replace('+', '\\+')}\u00A0€`;
+    await expect(textIn(rowOf(page, name), pattern), `${name}, ${title} : ${amount} €`).toBeVisible();
+  }
+}
+
+const clickIn = (scope, name) => scope.getByRole('button', { name, exact: true }).click();
+
+const expenseRow = (page) =>
+  page.getByRole('region', { name: 'Dépenses', exact: true }).getByRole('listitem');
+
+test.describe('Mise à jour', () => {
+  test.describe('Anne et Bruno', () => {
+    test.beforeEach(async ({ page }) => {
+      await addParticipants(page, ['Anne', 'Bruno']);
+    });
+
+    test('Dépense créée : les montants des deux lignes changent', async ({ page }) => {
+      await createExpense(page);
+      await expectAmounts(page, 'Anne', { balance: '+10,00', paid: '20,00', share: '10,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}10,00`, paid: '0,00', share: '10,00' });
+    });
+
+    test('Montant d\'une dépense modifié : les soldes changent', async ({ page }) => {
+      await createExpense(page);
+      const row = expenseRow(page);
+      await clickIn(row, 'Modifier');
+      await row.getByLabel('Montant (€)', { exact: true }).fill('30');
+      await clickIn(row, 'Valider');
+      await expectAmounts(page, 'Anne', { balance: '+15,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}15,00` });
+    });
+
+    test('Payeur d\'une dépense modifié : les soldes et les totaux payés changent', async ({ page }) => {
+      await createExpense(page);
+      const row = expenseRow(page);
+      await clickIn(row, 'Modifier');
+      await row.getByLabel('Payeur', { exact: true }).selectOption({ label: 'Bruno' });
+      await clickIn(row, 'Valider');
+      await expectAmounts(page, 'Anne', { balance: `${MINUS}10,00`, paid: '0,00' });
+      await expectAmounts(page, 'Bruno', { balance: '+10,00', paid: '20,00' });
+    });
+
+    test('Seule dépense supprimée : tous les montants reviennent à 0,00 €', async ({ page }) => {
+      await createExpense(page);
+      await clickIn(expenseRow(page), 'Supprimer');
+      await clickIn(expenseRow(page), 'Supprimer');
+      for (const name of ['Anne', 'Bruno']) {
+        await expectAmounts(page, name, { balance: '0,00', paid: '0,00', share: '0,00' });
+      }
+    });
+
+    test('Participant ajouté : les parts et les soldes changent', async ({ page }) => {
+      await createExpense(page, { amount: '30' });
+      await addParticipants(page, ['Chloé']);
+      await expectAmounts(page, 'Anne', { balance: '+20,00', share: '10,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}10,00`, share: '10,00' });
+      await expectAmounts(page, 'Chloé', { balance: `${MINUS}10,00`, share: '10,00' });
+    });
+
+    test('Création refusée : les soldes ne changent pas', async ({ page }) => {
+      await createExpense(page);
+      await createExpense(page, { amount: 'abc' });
+      await expect(page.getByText('Saisis un montant positif, avec au plus 2 décimales.', { exact: true })).toBeVisible();
+      await expectAmounts(page, 'Anne', { balance: '+10,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}10,00` });
+    });
+
+    test('Modification en cours, puis annulée : les soldes ne changent ni avant ni après « Annuler »', async ({ page }) => {
+      await createExpense(page);
+      const row = expenseRow(page);
+      const amount = row.getByLabel('Montant (€)', { exact: true });
+      await clickIn(row, 'Modifier');
+      await amount.fill('50');
+      await expectAmounts(page, 'Anne', { balance: '+10,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}10,00` });
+      await clickIn(row, 'Annuler');
+      await expect(amount).toHaveCount(0);
+      await expectAmounts(page, 'Anne', { balance: '+10,00' });
+      await expectAmounts(page, 'Bruno', { balance: `${MINUS}10,00` });
+    });
+  });
+
+  test('Premier participant retiré : le centime restant passe au suivant', async ({ page }) => {
+    await addParticipants(page, ['Anne', 'Bruno', 'Chloé', 'David']);
+    await createExpense(page, { amount: '10', payer: 'Bruno' });
+    await removeParticipant(page, 'Anne');
+    await expectAmounts(page, 'Bruno', { balance: '+6,66', share: '3,34' });
+    await expectAmounts(page, 'Chloé', { balance: `${MINUS}3,33`, share: '3,33' });
+    await expectAmounts(page, 'David', { balance: `${MINUS}3,33`, share: '3,33' });
+  });
+
+  test('Participant renommé : aucun montant ne change', async ({ page }) => {
+    await addParticipants(page, ['Anne', 'Bruno', 'Chloé']);
+    await createExpense(page, { amount: '10' });
+    const row = participantRows(page).first();
+    await clickIn(row, 'Renommer');
+    await row.getByRole('textbox').fill('Zoé');
+    await clickIn(row, 'Valider');
+    await expectAmounts(page, 'Zoé', { balance: '+6,66', paid: '10,00', share: '3,34' });
+    await expectAmounts(page, 'Bruno', { balance: `${MINUS}3,33` });
+    await expectAmounts(page, 'Chloé', { balance: `${MINUS}3,33` });
+  });
+});
+
+test.describe('Action ouverte sur la ligne', () => {
+  for (const { title, index, button, shown } of [
+    {
+      title: 'Renommage',
+      index: 1,
+      button: 'Renommer',
+      shown: (row) => row.getByRole('textbox'),
+    },
+    {
+      title: 'Demande de confirmation du retrait',
+      index: 1,
+      button: 'Retirer',
+      shown: (row) => row.getByText('Retirer Bruno du groupe\u00A0? Ses parts seront réparties entre les autres participants.', { exact: true }),
+    },
+    {
+      title: 'Retrait refusé',
+      index: 0,
+      button: 'Retirer',
+      shown: (row) => row.getByText('Anne a payé au moins une dépense\u00A0: modifie ou supprime ces dépenses avant de retirer Anne.', { exact: true }),
+    },
+  ]) {
+    test(`${title} : solde, payé et part restent affichés`, async ({ page }) => {
+      await addParticipants(page, ['Anne', 'Bruno']);
+      await createExpense(page);
+      // Par position : pendant le renommage, le nom n'est plus un texte de la ligne.
+      const row = participantRows(page).nth(index);
+      await clickIn(row, button);
+      await expect(shown(row)).toBeVisible();
+      for (const pattern of [BALANCE, PAID, SHARE]) {
+        await expect(textIn(row, pattern)).toBeVisible();
+      }
     });
   }
 });
