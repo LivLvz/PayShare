@@ -1,7 +1,5 @@
 # PayShare — Spécification
 
-> Statut : brouillon à relire. Les critères d'acceptation de la fonctionnalité 1 sont arrêtés ; les autres sont provisoires.
-
 ## Problème
 
 Quand un petit groupe partage des frais (vacances, colocation…), chacun avance de l'argent à des moments différents et personne ne sait vraiment qui doit combien à qui. Refaire les comptes à la main est fastidieux et source d'erreurs, et les remboursements qui en sortent sont souvent plus nombreux que nécessaire.
@@ -497,22 +495,211 @@ Dans chaque critère, *Et* la liste ne change pas, *Et* les champs gardent leur 
   - *Alors* entre les deux, la zone Nouvelle dépense affiche `formulaire-sans-participant` à la place du formulaire
   - *Et* le formulaire réapparaît à son état initial : Libellé et Montant vides, « Choisir… » sélectionné, date du jour
 
-#### Pour les fonctionnalités suivantes
-
-- **Fonctionnalité 3** : chaque dépense est divisée à parts égales entre tous les participants. Les centimes restants sont attribués un par un aux premiers participants dans l'ordre d'ajout : 10,00 € entre A, B et C donne 3,34 € / 3,33 € / 3,33 €. La somme des parts est toujours égale au montant, au centime près. Les soldes se mettent à jour après la création, la modification et la suppression d'une dépense. Les montants s'affichent au format du critère « Montants acceptés » de la fonctionnalité 2 (« 1 234,50 € »).
-- **Fonctionnalité 4** : les remboursements se mettent à jour après la création, la modification et la suppression d'une dépense.
-- **Fonctionnalité 5** : les dépenses sont conservées après rechargement et font partie de l'export (libellé, montant, identifiant du payeur, date, rang de création).
-
 ### 3. Afficher les soldes
 
-Montrer, pour chaque participant, ce qu'il a payé, ce qu'il doit et son solde.
+Montrer, pour chaque participant, son solde, ce qu'il a payé et sa part des dépenses du groupe.
 
-Critères d'acceptation provisoires :
-- Chaque ligne de la liste des participants affiche, sur la même ligne que le nom, son total payé, le total de ses parts et son solde (payé − parts).
-- Un solde positif est libellé « à recevoir » et un solde négatif « à payer ».
-- La somme des soldes du groupe vaut toujours exactement 0,00 €.
-- Les montants sont affichés au format français (ex. « 1 234,50 € »).
-- Les soldes se mettent à jour dès qu'une dépense ou un participant est ajouté, modifié ou supprimé, sans recharger la page.
+Les montants s'ajoutent aux lignes de la zone Participants ; ils ne se saisissent pas, ils se calculent à partir des participants et des dépenses.
+
+Ce qui arrive plus tard : les remboursements (fonctionnalité 4) et la conservation après rechargement (fonctionnalité 5).
+
+**Règles de calcul.** Les critères ci-dessous y renvoient :
+- **Payé** : somme des dépenses dont le participant est le payeur.
+- **Part** : total de toutes les dépenses du groupe, divisé à parts égales entre tous les participants. L'arrondi se fait une seule fois, sur ce total, et non dépense par dépense. Les centimes restants sont attribués un par un aux premiers participants dans l'ordre d'ajout.
+- **Solde** : payé − part. Positif, le groupe doit de l'argent au participant ; négatif, le participant en doit au groupe.
+- **Exactitude** : la somme des parts est égale au total des dépenses, et la somme des soldes à 0,00 €, au centime près.
+- **Date** : elle n'a aucun effet sur le calcul ; une dépense datée dans le futur compte dès sa création.
+
+**Règles d'affichage.**
+- Les montants suivent le format du critère « Montants acceptés » de la fonctionnalité 2 (« 1 234,50 € »).
+- Le solde porte un signe collé au premier chiffre : « + » s'il est positif, « − » (signe moins, U+2212) s'il est négatif, aucun s'il est nul. Aucun mot (« à recevoir », « à payer ») ne l'accompagne. Payé et Part n'ont jamais de signe.
+- Le solde est sur la même ligne que le nom, le reste en dessous. Quand la largeur ne suffit pas pour les deux, le nom est tronqué et se termine par « … » ; le solde, lui, est toujours affiché en entier. Seul l'affichage est tronqué : le nom enregistré ne change pas.
+
+#### Critères d'acceptation
+
+*Affichage*
+
+Ces critères ne vérifient pas la valeur des montants, qui relève de *Calcul*. Un montant « non vide » contient au moins un chiffre et le caractère « € ».
+
+- **Chaque ligne affiche le nom, le solde, le total payé et la part du participant**
+  - Scénario : avec une dépense
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense payée par Anne
+    - *Quand* la page s'affiche
+    - *Alors* chacune des deux lignes montre, dans cet ordre, le nom, « Solde : », « Payé : », « Part : » et les boutons « Renommer » et « Retirer »
+    - *Et* chacun des trois intitulés est suivi d'un montant non vide
+  - Scénario : sans dépense
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », sans dépense
+    - *Quand* la page s'affiche
+    - *Alors* chacune des deux lignes montre « Solde : », « Payé : » et « Part : », chacun suivi d'un montant non vide
+- **Le solde est à côté du nom, le reste en dessous**
+  - *Étant donné* une largeur de 360 px, de 768 px ou de 1280 px, un groupe contenant « Anne » et « Bruno », et une dépense payée par Anne
+  - *Quand* la page s'affiche
+  - *Alors* dans la ligne d'Anne, le solde est à droite du nom, à la même hauteur
+  - *Et* le total payé, la part et les boutons sont sous le nom
+- **Un nom trop long pour tenir à côté du solde est tronqué par « … »**
+  - Scénario : la largeur manque
+    - *Étant donné* une largeur de 360 px, un groupe contenant « WWWWWWWWWWWWWWWWWWWW » (20 caractères) et « Bruno », et une dépense de 99 999,99 € payée par Bruno
+    - *Quand* la page s'affiche
+    - *Alors* le nom de 20 caractères est coupé et se termine par « … »
+    - *Et* le solde de cette ligne est affiché en entier, à droite du nom, à la même hauteur
+  - Scénario : la largeur suffit
+    - *Étant donné* une largeur de 1280 px, le même groupe et la même dépense
+    - *Quand* la page s'affiche
+    - *Alors* le nom de 20 caractères est affiché en entier, sans « … »
+    - *Et* le solde de cette ligne est affiché en entier, à droite du nom, à la même hauteur
+
+*Format des montants*
+
+Ces critères partent d'un montant donné, sans passer par le calcul.
+
+- **Le solde porte un signe, sauf quand il est nul**
+  - *Étant donné* des soldes de 10,25 €, de −10,25 € et de 0,00 €
+  - *Quand* ils sont mis en forme
+  - *Alors* ils s'écrivent « +10,25 € », « −10,25 € » et « 0,00 € »
+- **Les montants sont écrits au même format que ceux des dépenses**
+  - *Étant donné* des montants de 0 €, 10 €, 0,05 € et 1234,5 €
+  - *Quand* ils sont mis en forme
+  - *Alors* ils s'écrivent « 0,00 € », « 10,00 € », « 0,05 € » et « 1 234,50 € »
+  - *Et* l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) et celle avant « € » une espace insécable (U+00A0)
+
+*Calcul*
+
+Ces critères portent sur les valeurs calculées, sans passer par la page.
+
+- **La part est la même pour tous, quel que soit le payeur**
+  - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », avec une dépense de 30,00 € payée par Anne et une autre de 15,00 € payée par Bruno
+  - *Quand* les montants sont calculés
+  - *Alors* la part de chacun est de 15,00 €
+  - *Et* les soldes sont : Anne +15,00 €, Bruno 0,00 €, Chloé −15,00 €
+- **Les centimes restants vont un par un aux premiers participants dans l'ordre d'ajout**
+  - Scénario : un centime restant
+    - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », ajoutés dans cet ordre, et une dépense de 10,00 € payée par Anne
+    - *Quand* les montants sont calculés
+    - *Alors* les parts sont : Anne 3,34 €, Bruno 3,33 €, Chloé 3,33 €
+    - *Et* les soldes sont : Anne +6,66 €, Bruno −3,33 €, Chloé −3,33 €
+  - Scénario : deux centimes restants
+    - *Étant donné* le même groupe et une dépense de 0,05 € payée par Anne
+    - *Quand* les montants sont calculés
+    - *Alors* les parts sont : Anne 0,02 €, Bruno 0,02 €, Chloé 0,01 €
+  - Scénario : moins de centimes que de participants
+    - *Étant donné* le même groupe et une dépense de 0,01 € payée par Anne
+    - *Quand* les montants sont calculés
+    - *Alors* les parts sont : Anne 0,01 €, Bruno 0,00 €, Chloé 0,00 €
+    - *Et* les trois soldes sont 0,00 €
+  - Scénario : l'ordre d'ajout, ni l'ordre alphabétique ni le payeur
+    - *Étant donné* un groupe contenant « Chloé », « Anne » et « Bruno », ajoutés dans cet ordre, et une dépense de 10,00 € payée par Anne
+    - *Quand* les montants sont calculés
+    - *Alors* les parts sont : Chloé 3,34 €, Anne 3,33 €, Bruno 3,33 €
+- **L'arrondi porte sur le total du groupe, pas sur chaque dépense**
+  - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », et trois dépenses de 10,00 € payées par Anne
+  - *Quand* les montants sont calculés
+  - *Alors* la part de chacun est de 10,00 € (et non 10,02 €, 9,99 € et 9,99 €)
+- **Les parts totalisent exactement les dépenses, et les soldes 0,00 €**
+  - *Étant donné* un groupe contenant « Anne », « Bruno », « Chloé », « David » et « Emma », ajoutés dans cet ordre, avec des dépenses de 10,01 € payée par Anne, 33,33 € payée par Bruno et 0,02 € payée par Chloé
+  - *Quand* les montants sont calculés
+  - *Alors* les parts sont : Anne 8,68 €, et 8,67 € pour chacun des quatre autres, soit 43,36 € au total
+  - *Et* les soldes sont : Anne +1,33 €, Bruno +24,66 €, Chloé −8,65 €, David −8,67 €, Emma −8,67 €, soit 0,00 € au total
+- **Une dépense datée dans le futur compte comme les autres**
+  - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense de 20,00 € payée par Anne, datée du 01/01/2030
+  - *Quand* les montants sont calculés à la date du 15/12/2026
+  - *Alors* le solde d'Anne est +10,00 € et celui de Bruno −10,00 €
+
+*Mise à jour*
+
+Dans chaque critère, la page n'est pas rechargée.
+
+- **Les montants changent dès qu'une dépense est créée, modifiée ou supprimée**
+  - Scénario : création
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », sans dépense
+    - *Quand* l'utilisateur crée une dépense de 20,00 € payée par Anne
+    - *Alors* la ligne d'Anne montre « Solde : +10,00 € », « Payé : 20,00 € » et « Part : 10,00 € »
+    - *Et* la ligne de Bruno montre « Solde : −10,00 € », « Payé : 0,00 € » et « Part : 10,00 € »
+  - Scénario : montant modifié
+    - *Étant donné* le même groupe et une dépense de 20,00 € payée par Anne
+    - *Quand* l'utilisateur remplace son montant par « 30 » et valide
+    - *Alors* le solde d'Anne est « +15,00 € » et celui de Bruno « −15,00 € »
+  - Scénario : payeur modifié
+    - *Étant donné* le même groupe et une dépense de 20,00 € payée par Anne
+    - *Quand* l'utilisateur remplace son payeur par Bruno et valide
+    - *Alors* la ligne d'Anne montre « Solde : −10,00 € » et « Payé : 0,00 € »
+    - *Et* la ligne de Bruno montre « Solde : +10,00 € » et « Payé : 20,00 € »
+  - Scénario : suppression
+    - *Étant donné* le même groupe et, pour seule dépense, 20,00 € payés par Anne
+    - *Quand* l'utilisateur la supprime et confirme
+    - *Alors* les deux lignes montrent « Solde : 0,00 € », « Payé : 0,00 € » et « Part : 0,00 € »
+- **Les montants changent dès qu'un participant est ajouté ou retiré**
+  - Scénario : ajout
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense de 30,00 € payée par Anne
+    - *Quand* l'utilisateur ajoute « Chloé »
+    - *Alors* les trois lignes montrent « Part : 10,00 € »
+    - *Et* les soldes sont : Anne « +20,00 € », Bruno « −10,00 € », Chloé « −10,00 € »
+  - Scénario : retrait du premier participant, avec un centime restant
+    - *Étant donné* un groupe contenant « Anne », « Bruno », « Chloé » et « David », ajoutés dans cet ordre, et une dépense de 10,00 € payée par Bruno (parts de 2,50 € chacun)
+    - *Quand* l'utilisateur retire Anne et confirme
+    - *Alors* les parts sont : Bruno 3,34 €, Chloé 3,33 €, David 3,33 €
+    - *Et* les soldes sont : Bruno « +6,66 € », Chloé « −3,33 € », David « −3,33 € »
+- **Renommer un participant ne change aucun montant**
+  - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », ajoutés dans cet ordre, et une dépense de 10,00 € payée par Anne
+  - *Quand* l'utilisateur renomme Anne en « Zoé »
+  - *Alors* la ligne de Zoé montre « Solde : +6,66 € », « Payé : 10,00 € » et « Part : 3,34 € »
+  - *Et* les lignes de Bruno et de Chloé montrent toujours « Solde : −3,33 € »
+- **Une saisie non enregistrée ne change aucun montant**
+  - Scénario : création refusée
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », une dépense de 20,00 € payée par Anne, et un formulaire de création rempli correctement, sauf le montant « abc »
+    - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+    - *Alors* le solde d'Anne reste « +10,00 € » et celui de Bruno « −10,00 € »
+  - Scénario : modification en cours, puis annulée
+    - *Étant donné* le même groupe et la même dépense, dont la ligne est en modification
+    - *Quand* l'utilisateur remplace le montant par « 50 », puis clique sur « Annuler »
+    - *Alors* avant comme après le clic, le solde d'Anne reste « +10,00 € » et celui de Bruno « −10,00 € »
+
+*Action ouverte sur la ligne*
+
+Comme pour *Affichage*, seule la présence des montants est vérifiée, pas leur valeur.
+
+- **Les montants d'un participant restent affichés pendant une action sur sa ligne**
+  - Scénario : renommage
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense payée par Anne
+    - *Quand* l'utilisateur clique sur « Renommer » dans la ligne de Bruno
+    - *Alors* la ligne de Bruno montre le champ de renommage
+    - *Et* elle montre toujours « Solde : », « Payé : » et « Part : », chacun suivi d'un montant non vide
+  - Scénario : demande de confirmation du retrait
+    - *Étant donné* le même groupe et la même dépense
+    - *Quand* l'utilisateur clique sur « Retirer » dans la ligne de Bruno
+    - *Alors* la ligne de Bruno montre le texte `confirmer-retrait`
+    - *Et* elle montre toujours « Solde : », « Payé : » et « Part : », chacun suivi d'un montant non vide
+  - Scénario : retrait refusé
+    - *Étant donné* le même groupe et la même dépense
+    - *Quand* l'utilisateur clique sur « Retirer » dans la ligne d'Anne
+    - *Alors* la ligne d'Anne montre le texte `retrait-payeur-refuse`
+    - *Et* elle montre toujours « Solde : », « Payé : » et « Part : », chacun suivi d'un montant non vide
+
+*Cas limites*
+
+Comme pour *Calcul*, ces critères portent sur les valeurs calculées.
+
+- **Sans dépense, les trois montants valent 0,00 €**
+  - *Étant donné* un groupe contenant « Anne » et « Bruno », sans dépense
+  - *Quand* les montants sont calculés
+  - *Alors* le solde, le total payé et la part de chacun sont de 0,00 €
+- **Un participant seul a un solde nul**
+  - *Étant donné* un groupe contenant seulement « Anne », et une dépense de 12,50 € payée par Anne
+  - *Quand* les montants sont calculés
+  - *Alors* Anne a payé 12,50 €, sa part est de 12,50 € et son solde de 0,00 €
+- **Les totaux n'ont pas de plafond**
+  - *Étant donné* un groupe contenant « Anne » et « Bruno », et deux dépenses de 99 999,99 € payées par Anne
+  - *Quand* les montants sont calculés
+  - *Alors* Anne a payé 199 999,98 €, sa part est de 99 999,99 € et son solde de +99 999,99 €
+  - *Et* le solde de Bruno est de −99 999,99 €
+
+#### Pour les fonctionnalités suivantes
+
+- **Fonctionnalité 4** :
+  - les remboursements partent des soldes en centimes de la fonctionnalité 3, sans nouvel arrondi ;
+  - ils se mettent à jour après la création, la modification et la suppression d'une dépense, ainsi qu'après l'ajout et le retrait d'un participant.
+- **Fonctionnalité 5** :
+  - les dépenses sont conservées après rechargement et font partie de l'export (libellé, montant, identifiant du payeur, date, rang de création) ;
+  - l'ordre d'ajout des participants est conservé après rechargement et figure dans l'export : il décide qui reçoit les centimes restants.
 
 ### 4. Suggérer les remboursements
 
@@ -550,7 +737,7 @@ Critères d'acceptation provisoires :
 - Direction visuelle et accessibilité.
 - Import d'un fichier : l'export sert de copie, il ne se recharge pas dans PayShare.
 
-## Définition de « fini »
+## Definition of Done
 
 Le projet est fini quand :
 
@@ -563,7 +750,7 @@ Le projet est fini quand :
 
 ## Annexe — Textes de l'interface
 
-Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant, `{libellé}` et `{date}` par le libellé et la date (JJ/MM/AAAA) de la dépense. Dans les textes F2, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) ; celle avant « € », « ? » et « : », et celles à l'intérieur des guillemets « », sont des espaces insécables (U+00A0).
+Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant, `{libellé}` et `{date}` par le libellé et la date (JJ/MM/AAAA) de la dépense, `{montant}` par un montant au format « 1 234,50 € », précédé de son signe dans `solde`. Dans les textes F2 et F3, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) ; celle avant « € », « ? » et « : », et celles à l'intérieur des guillemets « », sont des espaces insécables (U+00A0).
 
 | Identifiant | Texte | Utilisé par |
 |---|---|---|
@@ -585,3 +772,6 @@ Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lett
 | `confirmer-suppression` | Supprimer la dépense « {libellé} » du {date} ? | F2 |
 | `afficher-plus` | Afficher plus | F2 |
 | `afficher-moins` | Afficher moins | F2 |
+| `solde` | Solde : {montant} | F3 |
+| `total-paye` | Payé : {montant} | F3 |
+| `part` | Part : {montant} | F3 |
