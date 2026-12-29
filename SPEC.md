@@ -800,6 +800,10 @@ Ces critères portent sur les valeurs calculées, sans passer par la page. Les p
     - *Étant donné* les soldes Anne +10,00 €, Bruno +5,00 €, Chloé −8,00 €, David −7,00 €
     - *Quand* les virements sont calculés
     - *Alors* il y en a 3 : Chloé → Anne 8,00 €, David → Anne 2,00 €, David → Bruno 5,00 €
+  - Scénario : l'ordre d'ajout passe avant les soldes opposés
+    - *Étant donné* les soldes Anne +0,02 €, Bruno +0,01 €, Chloé −0,01 €, David −0,01 €, Emma −0,01 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 3 : Chloé → Anne 0,01 €, David → Anne 0,01 €, Emma → Bruno 0,01 €
 
 *Mise à jour*
 
