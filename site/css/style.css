@@ -30,6 +30,12 @@ body {
   min-width: 0;
 }
 
+/* Un nom sans espace passe à la ligne au lieu d'élargir la page. */
+.payeur,
+.zone-remboursements {
+  overflow-wrap: anywhere;
+}
+
 /* Mobile (par défaut) : une colonne, dans l'ordre du HTML. */
 main {
   display: grid;

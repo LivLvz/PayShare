@@ -3,7 +3,7 @@ import {
   createGroup, addParticipant, renameParticipant, removeParticipant, addExpense, updateExpense, removeExpense,
   NAME_MAX_LENGTH, LABEL_MAX_LENGTH, MAX_PARTICIPANTS,
 } from './groupe.js';
-import { computeBalances } from './calcul.js';
+import { computeBalances, computeTransfers } from './calcul.js';
 import { formatAmount, formatBalance } from './format.js';
 
 // Textes de l'annexe de SPEC.md, par identifiant.
@@ -31,6 +31,8 @@ const TEXTS = {
   'solde': (amount) => `Solde\u00A0: ${amount}`,
   'total-paye': (amount) => `Payé\u00A0: ${amount}`,
   'part': (amount) => `Part\u00A0: ${amount}`,
+  'virement': (debtor, amount, creditor) => `${debtor} doit ${amount} à ${creditor}`,
+  'aucun-remboursement': 'Aucun remboursement nécessaire.',
 };
 
 const PAGE_SIZE = 5;
@@ -54,10 +56,13 @@ const addMessage = document.getElementById('message-ajout');
 const expenseMessage = document.getElementById('message-depense');
 const expenseForm = document.getElementById('formulaire-depense');
 const expenseList = document.getElementById('liste-depenses');
+const transferList = document.getElementById('liste-remboursements');
 
 const formatDate = (date) => date.split('-').reverse().join('/');
 // Date locale du navigateur, au format AAAA-MM-JJ du sélecteur de date.
 const today = () => new Date().toLocaleDateString('sv-SE');
+
+const nameOf = (id) => group.participants.find((participant) => participant.id === id)?.name;
 
 // Crée un élément avec son texte (textContent : un nom n'est jamais du HTML).
 function element(tag, text = '') {
@@ -219,7 +224,7 @@ function expenseRow(expense) {
     element('span', formatDate(expense.date)),
     element('span', expense.label),
     element('span', formatAmount(expense.amount)),
-    element('span', group.participants.find((participant) => participant.id === expense.payerId)?.name),
+    Object.assign(element('span', nameOf(expense.payerId)), { className: 'payeur' }),
   );
   if (mode === 'delete') {
     const remove = () => {
@@ -248,15 +253,29 @@ function render() {
   if (empty) resetNewExpense();
   fillPayers(newExpense.inputs.payerId, newExpense.inputs.payerId.value);
   renderExpenses();
+  const balances = computeBalances(group);
+  renderTransfers(balances);
 
   if (empty) {
     list.replaceChildren(element('p', TEXTS['aucun-participant']));
     return;
   }
   const ul = element('ul');
-  const balances = computeBalances(group);
   ul.append(...group.participants.map((participant, index) => participantRow(participant, balances[index])));
   list.replaceChildren(ul);
+}
+
+function renderTransfers(balances) {
+  // Tri stable : à montant égal, l'ordre de computeTransfers (celui d'ajout) est gardé.
+  const transfers = computeTransfers(balances).sort((a, b) => b.amount - a.amount);
+  if (transfers.length === 0) {
+    transferList.replaceChildren(element('p', TEXTS['aucun-remboursement']));
+    return;
+  }
+  const ul = element('ul');
+  ul.append(...transfers.map(({ from, to, amount }) =>
+    element('li', TEXTS['virement'](nameOf(from), formatAmount(amount), nameOf(to)))));
+  transferList.replaceChildren(ul);
 }
 
 function renderExpenses() {

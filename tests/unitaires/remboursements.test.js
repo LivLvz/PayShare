@@ -153,6 +153,11 @@ for (const { title, balances, expected } of [
     balances: [['Anne', 1000], ['Bruno', 500], ['Chloé', -800], ['David', -700]],
     expected: ['Chloé → Anne 800', 'David → Anne 200', 'David → Bruno 500'],
   },
+  {
+    title: 'Départage : l\'ordre d\'ajout passe avant les soldes opposés',
+    balances: [['Anne', 2], ['Bruno', 1], ['Chloé', -1], ['David', -1], ['Emma', -1]],
+    expected: ['Chloé → Anne 1', 'David → Anne 1', 'Emma → Bruno 1'],
+  },
 ]) {
   test(title, async () => {
     const { computeTransfers } = await loadModule();
