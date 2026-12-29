@@ -24,10 +24,30 @@ body {
 }
 
 /* Le nom seul rétrécit (overflow, et min-width pour le champ de renommage) : le solde reste entier. */
-.nom-et-solde > :first-child {
+.nom-et-solde > :first-child,
+.libelle {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+.libelle {
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: clip; /* hidden décalerait le libellé par rapport au reste de la ligne. */
+}
+
+/* Seul le libellé rétrécit : le guillemet fermant reste entier, à côté de lui. */
+.citation {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+/* Un nom sans espace passe à la ligne au lieu d'élargir la page. */
+.payeur,
+.zone-remboursements {
+  overflow-wrap: anywhere;
 }
 
 /* Mobile (par défaut) : une colonne, dans l'ordre du HTML. */

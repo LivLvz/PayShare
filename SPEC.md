@@ -233,6 +233,8 @@ Chaque dépense a un identifiant interne, invisible, et désigne son payeur par 
 - **Date** : sélecteur de date du navigateur, sans limite (passé comme futur). Une date effacée est refusée avec `date-vide`. « Aujourd'hui » est la date locale du navigateur.
 - **Contrôle** : seule la longueur du libellé est contrôlée pendant la frappe. Tout le reste l'est au clic sur le bouton qui enregistre : chaque erreur s'affiche sous son champ, toutes en même temps ; rien n'est enregistré et les champs gardent leur saisie. Le message d'un champ disparaît dès que l'utilisateur modifie ce champ (et que le libellé compte au plus 30 caractères).
 
+**Règle d'affichage.** Dans la zone Dépenses, le libellé d'une dépense tient toujours sur une seule ligne, y compris dans le texte `confirmer-suppression`. S'il ne tient pas dans la largeur de la zone (avec ses guillemets, dans `confirmer-suppression`), il est tronqué et se termine par « … ». Seul l'affichage est tronqué : le libellé enregistré ne change pas.
+
 #### Critères d'acceptation
 
 *Formulaire*
@@ -277,6 +279,22 @@ Chaque dépense a un identifiant interne, invisible, et désigne son payeur par 
   - *Étant donné* un groupe contenant « Anne » et une dépense « Courses »
   - *Quand* l'utilisateur crée une autre dépense « Courses »
   - *Alors* la liste affiche deux lignes « Courses »
+- **Un libellé plus large que la zone est tronqué par « … »**
+  - Scénario : la largeur manque
+    - *Étant donné* une largeur de 360 px ou de 768 px, un groupe contenant « Anne » et « Bruno », et une dépense de 20,00 € payée par Anne, de libellé « WWWWWWWWWWWWWW WWWWWWWWWWWWWWW » (30 caractères, en deux mots)
+    - *Quand* la page s'affiche
+    - *Alors* le libellé est sur une seule ligne, coupé, et se termine par « … »
+    - *Et* la date, le montant et le payeur sont affichés en entier
+    - *Et* rien ne dépasse de la zone Dépenses, et la page ne défile pas horizontalement
+  - Scénario : la largeur manque, dans la confirmation de suppression
+    - *Étant donné* les mêmes largeurs, le même groupe et la même dépense
+    - *Quand* l'utilisateur clique sur « Supprimer » dans la ligne de la dépense
+    - *Alors* dans le texte `confirmer-suppression`, le libellé est sur une seule ligne, coupé, et se termine par « … », et le reste du texte est affiché en entier
+    - *Et* rien ne dépasse de la zone Dépenses, et la page ne défile pas horizontalement
+  - Scénario : la largeur suffit
+    - *Étant donné* une largeur de 360 px, le même groupe et une dépense de libellé « Courses du samedi au marché »
+    - *Quand* la page s'affiche
+    - *Alors* le libellé est affiché en entier, sur une seule ligne, sans « … »
 - **Dates sans limite**
   - *Étant donné* un groupe contenant « Anne »
   - *Quand* l'utilisateur crée une dépense datée du 01/01/2000, puis une autre datée du 01/01/2030
@@ -800,6 +818,10 @@ Ces critères portent sur les valeurs calculées, sans passer par la page. Les p
     - *Étant donné* les soldes Anne +10,00 €, Bruno +5,00 €, Chloé −8,00 €, David −7,00 €
     - *Quand* les virements sont calculés
     - *Alors* il y en a 3 : Chloé → Anne 8,00 €, David → Anne 2,00 €, David → Bruno 5,00 €
+  - Scénario : l'ordre d'ajout passe avant les soldes opposés
+    - *Étant donné* les soldes Anne +0,02 €, Bruno +0,01 €, Chloé −0,01 €, David −0,01 €, Emma −0,01 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 3 : Chloé → Anne 0,01 €, David → Anne 0,01 €, Emma → Bruno 0,01 €
 
 *Mise à jour*
 
