@@ -281,7 +281,7 @@ Chaque dépense a un identifiant interne, invisible, et désigne son payeur par 
   - *Alors* la liste affiche deux lignes « Courses »
 - **Un libellé plus large que la zone est tronqué par « … »**
   - Scénario : la largeur manque
-    - *Étant donné* une largeur de 360 px ou de 768 px, un groupe contenant « Anne » et « Bruno », et une dépense de 20,00 € payée par Anne, de libellé « WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW » (30 caractères)
+    - *Étant donné* une largeur de 360 px ou de 768 px, un groupe contenant « Anne » et « Bruno », et une dépense de 20,00 € payée par Anne, de libellé « WWWWWWWWWWWWWW WWWWWWWWWWWWWWW » (30 caractères, en deux mots)
     - *Quand* la page s'affiche
     - *Alors* le libellé est sur une seule ligne, coupé, et se termine par « … »
     - *Et* la date, le montant et le payeur sont affichés en entier
