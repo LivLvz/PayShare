@@ -60,8 +60,6 @@ Ajouter, renommer et retirer les membres du groupe.
 
 Chaque participant a un identifiant interne, invisible, qui ne change pas quand il est renommé ; les dépenses désignent leur payeur par cet identifiant, pas par son nom.
 
-Ce qui arrive plus tard : le solde sur chaque ligne (fonctionnalité 3), le refus de retirer un payeur (fonctionnalité 2) et la conservation après rechargement (fonctionnalité 5). D'ici là, recharger la page vide le groupe.
-
 **Règles de nom.** Elles s'appliquent à l'ajout comme au renommage, et les critères ci-dessous y renvoient :
 - **Normalisation** : avant les contrôles de nom vide et de doublon, et avant l'enregistrement, les espaces en début et en fin de nom sont retirés, et les espaces consécutifs à l'intérieur sont réduits à un seul.
 - **Nom vide** : un nom vide après normalisation est refusé, avec le message `nom-vide`.
@@ -227,8 +225,6 @@ Ce qui arrive plus tard : le solde sur chaque ligne (fonctionnalité 3), le refu
 Enregistrer une dépense (libellé, montant, payeur, date), la modifier ou la supprimer.
 
 Chaque dépense a un identifiant interne, invisible, et désigne son payeur par l'identifiant de celui-ci (voir fonctionnalité 1). La création se fait dans la zone Nouvelle dépense ; la modification et la suppression se font dans la ligne de la dépense, dans la zone Dépenses, comme le renommage et le retrait d'un participant.
-
-Ce qui arrive plus tard : les parts et les soldes (fonctionnalité 3), les remboursements (fonctionnalité 4) et la conservation après rechargement (fonctionnalité 5). D'ici là, recharger la page vide le groupe et ses dépenses.
 
 **Règles de saisie.** Elles s'appliquent à la création comme à la modification, et les critères ci-dessous y renvoient :
 - **Libellé** : obligatoire. Il est normalisé comme un nom de participant (voir les règles de nom de la fonctionnalité 1). Vide après normalisation, il est refusé avec `libelle-vide`. Il compte au plus 30 caractères, mesurés sur la saisie telle quelle ; le champ empêche d'en saisir davantage et affiche `libelle-trop-long`. Deux dépenses peuvent porter le même libellé.
@@ -501,8 +497,6 @@ Montrer, pour chaque participant, son solde, ce qu'il a payé et sa part des dé
 
 Les montants s'ajoutent aux lignes de la zone Participants ; ils ne se saisissent pas, ils se calculent à partir des participants et des dépenses.
 
-Ce qui arrive plus tard : les remboursements (fonctionnalité 4) et la conservation après rechargement (fonctionnalité 5).
-
 **Règles de calcul.** Les critères ci-dessous y renvoient :
 - **Payé** : somme des dépenses dont le participant est le payeur.
 - **Part** : total de toutes les dépenses du groupe, divisé à parts égales entre tous les participants. L'arrondi se fait une seule fois, sur ce total, et non dépense par dépense. Les centimes restants sont attribués un par un aux premiers participants dans l'ordre d'ajout.
@@ -692,28 +686,202 @@ Comme pour *Calcul*, ces critères portent sur les valeurs calculées.
   - *Alors* Anne a payé 199 999,98 €, sa part est de 99 999,99 € et son solde de +99 999,99 €
   - *Et* le solde de Bruno est de −99 999,99 €
 
-#### Pour les fonctionnalités suivantes
-
-- **Fonctionnalité 4** :
-  - les remboursements partent des soldes en centimes de la fonctionnalité 3, sans nouvel arrondi ;
-  - ils se mettent à jour après la création, la modification et la suppression d'une dépense, ainsi qu'après l'ajout et le retrait d'un participant.
-- **Fonctionnalité 5** :
-  - les dépenses sont conservées après rechargement et font partie de l'export (libellé, montant, identifiant du payeur, date, rang de création) ;
-  - l'ordre d'ajout des participants est conservé après rechargement et figure dans l'export : il décide qui reçoit les centimes restants.
-
 ### 4. Suggérer les remboursements
 
-Calculer la liste de virements « qui paie combien à qui » qui solde le groupe avec le moins de virements possible.
+Calculer la liste de virements « qui doit combien à qui » qui solde le groupe avec le moins de virements possible.
 
-Critères d'acceptation provisoires :
-- Le bloc Remboursements affiche chaque virement sur une ligne, sous la forme « B doit 10,00 € à A ».
-- Les participants y sont toujours désignés par leur nom actuel : après un renommage, les virements portent le nouveau nom.
-- Appliquer tous les virements suggérés ramène chaque solde à 0,00 € exactement.
-- Le nombre de virements est le minimum exact : sur un jeu de cas de référence, il est égal à celui trouvé par une recherche exhaustive. Exemple : soldes A +10, B −10, C +5, D −5 → 2 virements (B → A 10 €, D → C 5 €).
-- Aucun virement de 0 € n'est proposé, et personne ne se paie lui-même.
-- Si tous les soldes sont nuls, le bloc affiche « Personne ne doit rien ».
-- Quand plusieurs listes ont le même nombre minimal de virements, l'appli choisit toujours la même pour les mêmes données : même affichage à chaque mise à jour et après rechargement.
-- Le calcul reste instantané pour 5 participants (moins de 100 ms (repère, à confirmer en E2)).
+La liste s'affiche dans la zone Remboursements ; elle ne se saisit pas, elle se calcule à partir des soldes de la fonctionnalité 3.
+
+**Règles de calcul.** Les critères ci-dessous y renvoient :
+- **Point de départ** : les soldes en centimes de la fonctionnalité 3, déjà arrondis ; aucun nouvel arrondi n'est fait.
+- **Sens** : un participant au solde négatif ne fait que payer, un participant au solde positif ne fait que recevoir, un participant au solde nul n'apparaît dans aucun virement.
+- **Exactitude** : appliquer tous les virements ramène chaque solde à 0,00 € exactement. Un virement est toujours supérieur à 0,00 €, sans autre seuil : un virement de 0,01 € est proposé.
+- **Minimum** : le nombre de virements est le plus petit possible.
+- **Départage** : quand plusieurs listes ont ce nombre minimal, les participants sont pris dans l'ordre d'ajout. La liste retenue est celle où le premier participant qui doit de l'argent verse le plus possible au premier qui doit en recevoir ; s'il reste plusieurs listes, celle où il verse le plus possible au deuxième, et ainsi de suite, puis de même pour chacun des autres participants qui doivent de l'argent.
+
+**Règles d'affichage.**
+- Chaque virement occupe une ligne, avec le texte `virement`. Les participants y portent leur nom actuel ; le montant suit le format du critère « Montants acceptés » de la fonctionnalité 2, sans signe.
+- Les virements sont triés du plus gros montant au plus petit. À montant égal, ils suivent l'ordre d'ajout de celui qui doit, puis de celui qui reçoit.
+- Les noms et le montant sont toujours affichés en entier : un texte trop long pour la largeur passe à la ligne.
+- Sans virement à proposer, la zone affiche le texte `aucun-remboursement`.
+
+#### Critères d'acceptation
+
+*Affichage*
+
+- **Chaque virement indique qui doit combien à qui**
+  - Scénario : un virement
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense de 20,00 € payée par Anne
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche une seule ligne : « Bruno doit 10,00 € à Anne »
+  - Scénario : un montant de plus de trois chiffres avant la virgule
+    - *Étant donné* le même groupe et une dépense de 2 469,00 € payée par Anne
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche « Bruno doit 1 234,50 € à Anne »
+    - *Et* l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) et celle avant « € » une espace insécable (U+00A0)
+- **Les virements s'affichent du plus gros montant au plus petit**
+  - Scénario : montants différents
+    - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », ajoutés dans cet ordre, avec une dépense de 25,00 € payée par Anne et une autre de 5,00 € payée par Bruno
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche « Chloé doit 10,00 € à Anne », puis « Bruno doit 5,00 € à Anne »
+  - Scénario : montants égaux, payés par deux participants
+    - *Étant donné* le même groupe et une dépense de 30,00 € payée par Anne
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche « Bruno doit 10,00 € à Anne », puis « Chloé doit 10,00 € à Anne »
+  - Scénario : montants égaux, reçus par deux participants
+    - *Étant donné* le même groupe, avec une dépense de 15,00 € payée par Anne et une autre de 15,00 € payée par Bruno
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche « Chloé doit 5,00 € à Anne », puis « Chloé doit 5,00 € à Bruno »
+- **Un virement trop long passe à la ligne, sans rien tronquer**
+  - *Étant donné* une largeur de 360 px, un groupe contenant « WWWWWWWWWWWWWWWWWWWW » et « MMMMMMMMMMMMMMMMMMMM » (20 caractères chacun), et une dépense de 99 999,99 € payée par le premier
+  - *Quand* la page s'affiche
+  - *Alors* le virement « MMMMMMMMMMMMMMMMMMMM doit 49 999,99 € à WWWWWWWWWWWWWWWWWWWW » est affiché en entier, sur plusieurs lignes, sans « … »
+  - *Et* la page ne défile pas horizontalement
+- **Un message remplace la liste quand personne ne doit rien**
+  - Scénario : sans participant
+    - *Étant donné* un groupe sans participant
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche seulement le texte `aucun-remboursement`
+  - Scénario : sans dépense
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », sans dépense
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche seulement le texte `aucun-remboursement`
+  - Scénario : des dépenses déjà équilibrées
+    - *Étant donné* le même groupe, avec une dépense de 10,00 € payée par Anne et une autre de 10,00 € payée par Bruno
+    - *Quand* la page s'affiche
+    - *Alors* la zone Remboursements affiche seulement le texte `aucun-remboursement`
+
+*Calcul*
+
+Ces critères portent sur les valeurs calculées, sans passer par la page. Les participants y sont cités dans leur ordre d'ajout. Les « 8 801 groupes de référence » sont tous les groupes de 5 soldes entiers compris entre −5 et +5 centimes dont la somme est nulle.
+
+- **Appliquer tous les virements ramène chaque solde à 0,00 €**
+  - Scénario : des soldes issus de parts arrondies
+    - *Étant donné* le groupe du critère « Les parts totalisent exactement les dépenses, et les soldes 0,00 € » de la fonctionnalité 3, dont les soldes sont : Anne +1,33 €, Bruno +24,66 €, Chloé −8,65 €, David −8,67 €, Emma −8,67 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 4 : Chloé → Anne 1,33 €, Chloé → Bruno 7,32 €, David → Bruno 8,67 €, Emma → Bruno 8,67 €
+    - *Et* une fois ces virements appliqués, les cinq soldes sont de 0,00 €
+  - Scénario : les groupes de référence
+    - *Étant donné* chacun des 8 801 groupes de référence
+    - *Quand* les virements sont calculés puis appliqués
+    - *Alors* les cinq soldes sont de 0 centime
+- **Le nombre de virements est le plus petit possible**
+  - Scénario : deux paires de soldes opposés
+    - *Étant donné* les soldes Anne +10,00 €, Bruno −10,00 €, Chloé +5,00 €, David −5,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 2 : Bruno → Anne 10,00 €, David → Chloé 5,00 €
+  - Scénario : faire payer le plus gros débiteur au plus gros créancier ne suffit pas
+    - *Étant donné* les soldes Anne +5,00 €, Bruno +4,00 €, Chloé −4,00 €, David −3,00 €, Emma −2,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 3 (et non 4) : Chloé → Bruno 4,00 €, David → Anne 3,00 €, Emma → Anne 2,00 €
+  - Scénario : comparaison avec une recherche exhaustive
+    - *Étant donné* chacun des 8 801 groupes de référence
+    - *Quand* les virements sont calculés
+    - *Alors* leur nombre est égal au minimum trouvé par une recherche exhaustive
+- **Un participant ne fait que payer ou que recevoir**
+  - Scénario : un solde nul
+    - *Étant donné* les soldes Anne +10,00 €, Bruno 0,00 €, Chloé −10,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a un seul : Chloé → Anne 10,00 €
+  - Scénario : les groupes de référence
+    - *Étant donné* chacun des 8 801 groupes de référence
+    - *Quand* les virements sont calculés
+    - *Alors* chaque virement part d'un participant au solde négatif vers un participant au solde positif, pour un montant supérieur à 0
+- **Entre plusieurs listes minimales, l'ordre d'ajout décide**
+  - Scénario : des soldes égaux
+    - *Étant donné* les soldes Anne +10,00 €, Bruno +10,00 €, Chloé −10,00 €, David −10,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 2 : Chloé → Anne 10,00 €, David → Bruno 10,00 €
+  - Scénario : les mêmes soldes, dans un autre ordre d'ajout
+    - *Étant donné* les soldes Bruno +10,00 €, Anne +10,00 €, Chloé −10,00 €, David −10,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 2 : Chloé → Bruno 10,00 €, David → Anne 10,00 €
+  - Scénario : un virement partagé
+    - *Étant donné* les soldes Anne +10,00 €, Bruno +5,00 €, Chloé −8,00 €, David −7,00 €
+    - *Quand* les virements sont calculés
+    - *Alors* il y en a 3 : Chloé → Anne 8,00 €, David → Anne 2,00 €, David → Bruno 5,00 €
+
+*Mise à jour*
+
+Dans chaque critère, la page n'est pas rechargée.
+
+- **Les virements changent dès qu'une dépense est créée, modifiée ou supprimée**
+  - Scénario : création
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », sans dépense
+    - *Quand* l'utilisateur crée une dépense de 20,00 € payée par Anne
+    - *Alors* la zone Remboursements affiche « Bruno doit 10,00 € à Anne »
+    - *Et* le texte `aucun-remboursement` a disparu
+  - Scénario : montant modifié
+    - *Étant donné* le même groupe et une dépense de 20,00 € payée par Anne
+    - *Quand* l'utilisateur remplace son montant par « 30 » et valide
+    - *Alors* la zone Remboursements affiche seulement « Bruno doit 15,00 € à Anne »
+  - Scénario : payeur modifié
+    - *Étant donné* le même groupe et une dépense de 20,00 € payée par Anne
+    - *Quand* l'utilisateur remplace son payeur par Bruno et valide
+    - *Alors* la zone Remboursements affiche seulement « Anne doit 10,00 € à Bruno »
+  - Scénario : suppression de la dernière dépense
+    - *Étant donné* le même groupe et, pour seule dépense, 20,00 € payés par Anne
+    - *Quand* l'utilisateur la supprime et confirme
+    - *Alors* la zone Remboursements affiche seulement le texte `aucun-remboursement`
+- **Les virements changent dès qu'un participant est ajouté ou retiré**
+  - Scénario : ajout
+    - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense de 30,00 € payée par Anne
+    - *Quand* l'utilisateur ajoute « Chloé »
+    - *Alors* la zone Remboursements affiche « Bruno doit 10,00 € à Anne », puis « Chloé doit 10,00 € à Anne »
+  - Scénario : retrait
+    - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », et une dépense de 30,00 € payée par Anne
+    - *Quand* l'utilisateur retire Chloé et confirme
+    - *Alors* la zone Remboursements affiche seulement « Bruno doit 15,00 € à Anne »
+- **Renommer un participant change son nom dans les virements, sans changer ni les montants ni l'ordre**
+  - *Étant donné* un groupe contenant « Anne », « Bruno » et « Chloé », ajoutés dans cet ordre, et une dépense de 30,00 € payée par Anne
+  - *Quand* l'utilisateur renomme Bruno en « Zoé »
+  - *Alors* la zone Remboursements affiche « Zoé doit 10,00 € à Anne », puis « Chloé doit 10,00 € à Anne »
+- **Les virements restent affichés et inchangés tant que rien n'est enregistré**
+
+  Dans chaque scénario, le groupe contient « Anne » et « Bruno », avec pour seule dépense 20,00 € payés par Anne.
+  - Scénario : création refusée
+    - *Étant donné* un formulaire de création rempli correctement, sauf le montant « abc »
+    - *Quand* l'utilisateur clique sur « Ajouter la dépense »
+    - *Alors* la zone Remboursements affiche toujours « Bruno doit 10,00 € à Anne »
+  - Scénario : modification en cours, puis annulée
+    - *Étant donné* la ligne de la dépense en modification
+    - *Quand* l'utilisateur remplace le montant par « 50 », puis clique sur « Annuler »
+    - *Alors* avant comme après le clic, la zone Remboursements affiche « Bruno doit 10,00 € à Anne »
+  - Scénario : renommage en cours
+    - *Étant donné* le renommage de Bruno ouvert
+    - *Quand* l'utilisateur remplace le texte par « Benoît », sans cliquer sur « Valider »
+    - *Alors* la zone Remboursements affiche toujours « Bruno doit 10,00 € à Anne »
+  - Scénario : confirmation de retrait affichée
+    - *Étant donné* aucune action ouverte
+    - *Quand* l'utilisateur clique sur « Retirer » dans la ligne de Bruno, sans confirmer
+    - *Alors* la zone Remboursements affiche toujours « Bruno doit 10,00 € à Anne »
+  - Scénario : confirmation de suppression affichée
+    - *Étant donné* aucune action ouverte
+    - *Quand* l'utilisateur clique sur « Supprimer » dans la ligne de la dépense, sans confirmer
+    - *Alors* la zone Remboursements affiche toujours « Bruno doit 10,00 € à Anne »
+
+*Cas limites*
+
+Comme pour *Calcul*, ces critères portent sur les valeurs calculées.
+
+- **Un participant seul n'a aucun virement à faire**
+  - *Étant donné* un groupe contenant seulement « Anne », et une dépense de 12,50 € payée par Anne
+  - *Quand* les virements sont calculés
+  - *Alors* il n'y en a aucun
+- **Un virement d'un centime est proposé**
+  - *Étant donné* un groupe contenant « Anne » et « Bruno », et une dépense de 0,02 € payée par Anne
+  - *Quand* les virements sont calculés
+  - *Alors* il y en a un seul : Bruno → Anne 0,01 €
+- **Le montant d'un virement n'a pas de plafond**
+  - *Étant donné* un groupe contenant « Anne » et « Bruno », et trois dépenses de 99 999,99 € payées par Anne
+  - *Quand* les virements sont calculés
+  - *Alors* il y en a un seul : Bruno → Anne 149 999,98 €
+
+#### Pour les fonctionnalités suivantes
+
+- **Fonctionnalité 5** :
+  - les dépenses sont conservées après rechargement et font partie de l'export (libellé, montant, identifiant du payeur, date, rang de création) ;
+  - l'ordre d'ajout des participants est conservé après rechargement et figure dans l'export : il décide qui reçoit les centimes restants et départage les listes de virements.
 
 ### 5. Sauvegarder et exporter
 
@@ -750,7 +918,7 @@ Le projet est fini quand :
 
 ## Annexe — Textes de l'interface
 
-Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant, `{libellé}` et `{date}` par le libellé et la date (JJ/MM/AAAA) de la dépense, `{montant}` par un montant au format « 1 234,50 € », précédé de son signe dans `solde`. Dans les textes F2 et F3, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) ; celle avant « € », « ? » et « : », et celles à l'intérieur des guillemets « », sont des espaces insécables (U+00A0).
+Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lettres (sans les lire depuis le code). `{nom}` est remplacé par le nom du participant, `{libellé}` et `{date}` par le libellé et la date (JJ/MM/AAAA) de la dépense, `{débiteur}` et `{créancier}` par les noms de celui qui doit et de celui qui reçoit, `{montant}` par un montant au format « 1 234,50 € », précédé de son signe dans `solde`. Dans les textes F2, F3 et F4, l'espace entre les groupes de trois chiffres est une espace fine insécable (U+202F) ; celle avant « € », « ? » et « : », et celles à l'intérieur des guillemets « », sont des espaces insécables (U+00A0).
 
 | Identifiant | Texte | Utilisé par |
 |---|---|---|
@@ -775,3 +943,5 @@ Les tests d'interface vérifient ces textes mot pour mot, écrits en toutes lett
 | `solde` | Solde : {montant} | F3 |
 | `total-paye` | Payé : {montant} | F3 |
 | `part` | Part : {montant} | F3 |
+| `virement` | {débiteur} doit {montant} à {créancier} | F4 |
+| `aucun-remboursement` | Aucun remboursement nécessaire. | F4 |
