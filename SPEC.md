@@ -233,7 +233,7 @@ Chaque dépense a un identifiant interne, invisible, et désigne son payeur par 
 - **Date** : sélecteur de date du navigateur, sans limite (passé comme futur). Une date effacée est refusée avec `date-vide`. « Aujourd'hui » est la date locale du navigateur.
 - **Contrôle** : seule la longueur du libellé est contrôlée pendant la frappe. Tout le reste l'est au clic sur le bouton qui enregistre : chaque erreur s'affiche sous son champ, toutes en même temps ; rien n'est enregistré et les champs gardent leur saisie. Le message d'un champ disparaît dès que l'utilisateur modifie ce champ (et que le libellé compte au plus 30 caractères).
 
-**Règle d'affichage.** Dans la zone Dépenses, le libellé d'une dépense tient toujours sur une seule ligne, y compris dans le texte `confirmer-suppression`. Plus large que la zone, il est tronqué et se termine par « … ». Seul l'affichage est tronqué : le libellé enregistré ne change pas.
+**Règle d'affichage.** Dans la zone Dépenses, le libellé d'une dépense tient toujours sur une seule ligne, y compris dans le texte `confirmer-suppression`. S'il ne tient pas dans la largeur de la zone (avec ses guillemets, dans `confirmer-suppression`), il est tronqué et se termine par « … ». Seul l'affichage est tronqué : le libellé enregistré ne change pas.
 
 #### Critères d'acceptation
 
