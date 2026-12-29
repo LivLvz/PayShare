@@ -107,6 +107,64 @@ test.describe('Formulaire', () => {
   });
 });
 
+// Mesure l'affichage d'un libellé dans un élément qui le contient, et du reste de son texte.
+// Un Range mesure le texte entier, même la partie coupée à l'affichage. Le « … » dessiné
+// par le navigateur n'est pas dans le texte de la page : on vérifie ce qui le produit,
+// un texte qui dépasse d'un élément qui coupe son contenu, avec text-overflow. Cette propriété
+// n'agit que sur les lignes du bloc qui la porte : ce bloc doit être celui du libellé.
+const measureLabel = (locator, label) => locator.evaluate((element, text) => {
+  const tolerance = 1; // px, pour les arrondis de positionnement
+  const rangeOf = (node, start, end) => {
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return range;
+  };
+  // Les éléments qui coupent ce texte à droite ou à gauche, du plus proche à la fenêtre.
+  const cutters = (range) => {
+    const box = range.getBoundingClientRect();
+    const exceeds = ({ left, right }) => box.left < left - tolerance || box.right > right + tolerance;
+    const found = [];
+    for (let node = range.startContainer.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflowX !== 'visible' && exceeds(node.getBoundingClientRect())) found.push(node);
+    }
+    if (exceeds({ left: 0, right: document.documentElement.clientWidth })) found.push(document.documentElement);
+    return found;
+  };
+  const rest = [];
+  let shown;
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const start = node.data.indexOf(text);
+    if (start < 0) {
+      rest.push(rangeOf(node, 0, node.length));
+    } else {
+      shown = rangeOf(node, start, start + text.length);
+      rest.push(rangeOf(node, 0, start), rangeOf(node, start + text.length, node.length));
+    }
+  }
+  const [cutter] = cutters(shown);
+  let block = shown.startContainer.parentElement;
+  while (getComputedStyle(block).display === 'inline') block = block.parentElement;
+  return {
+    lines: new Set([...shown.getClientRects()].map((line) => Math.round(line.top))).size,
+    cut: Boolean(cutter),
+    ellipsis: cutter === block && getComputedStyle(block).textOverflow === 'ellipsis',
+    cutRest: rest.filter((range) => !range.collapsed && cutters(range).length > 0).map(String),
+  };
+}, label);
+
+async function expectNoOverflow(page) {
+  for (const [what, locator] of [['zone Dépenses', listZone(page)], ['page', page.locator('html')]]) {
+    const { content, visible } = await locator.evaluate((element) => ({
+      content: element.scrollWidth,
+      visible: element.clientWidth,
+    }));
+    expect(content, `${what} : largeur du contenu ≤ largeur visible`).toBeLessThanOrEqual(visible);
+  }
+}
+
 test.describe('Créer une dépense', () => {
   test.beforeEach(async ({ page }) => {
     await addParticipants(page, ['Anne']);
@@ -160,6 +218,46 @@ test.describe('Créer une dépense', () => {
     await createExpense(page, { label: 'Courses' });
     await createExpense(page, { label: 'Courses' });
     await expect(expenseRows(page).filter({ has: page.getByText('Courses', { exact: true }) })).toHaveCount(2);
+  });
+
+  for (const width of [360, 768]) {
+    test.describe(`Libellé plus large que la zone, ${width} px de large`, () => {
+      const label = 'WWWWWWWWWWWWWW WWWWWWWWWWWWWWW';
+      const truncated = { lines: 1, cut: true, ellipsis: true, cutRest: [] };
+
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await addParticipants(page, ['Bruno']);
+        await createExpense(page, { label, amount: '20', date: '2026-12-14' });
+      });
+
+      test('ligne de la dépense : libellé tronqué par « … », le reste entier, rien ne dépasse', async ({ page }) => {
+        const row = expenseRows(page);
+        for (const text of ['14/12/2026', `20,00${NBSP}€`, 'Anne']) {
+          await expect(row.getByText(text, { exact: true }), text).toBeVisible();
+        }
+        expect(await measureLabel(row, label)).toEqual(truncated);
+        await expectNoOverflow(page);
+      });
+
+      test('confirmation de suppression : libellé tronqué par « … », le reste du texte entier, rien ne dépasse', async ({ page }) => {
+        const row = expenseRows(page);
+        await row.getByRole('button', { name: 'Supprimer', exact: true }).click();
+        const confirmation = row.getByText(confirmDeletion(label, '14/12/2026'), { exact: true });
+        await expect(confirmation).toBeVisible();
+        expect(await measureLabel(confirmation, label)).toEqual(truncated);
+        await expectNoOverflow(page);
+      });
+    });
+  }
+
+  test('Libellé moins large que la zone, 360 px de large : affiché en entier, sur une seule ligne, sans « … »', async ({ page }) => {
+    const label = 'Courses du samedi au marché';
+    await page.setViewportSize({ width: 360, height: 800 });
+    await addParticipants(page, ['Bruno']);
+    await createExpense(page, { label });
+    await expect(expenseRows(page).getByText(label, { exact: true })).toBeVisible();
+    expect(await measureLabel(expenseRows(page), label)).toMatchObject({ lines: 1, cut: false });
   });
 
   test('Dates sans limite : les dépenses du 01/01/2000 et du 01/01/2030 apparaissent', async ({ page }) => {

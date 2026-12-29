@@ -25,7 +25,9 @@ const TEXTS = {
   'montant-trop-grand': '99 999,99 € maximum.',
   'payeur-manquant': 'Choisis le payeur.',
   'date-vide': 'Choisis une date.',
-  'confirmer-suppression': (label, date) => `Supprimer la dépense « ${label} » du ${date} ?`,
+  // En morceaux : seul celui du libellé est tronqué à l'affichage.
+  'confirmer-suppression': (label, date) =>
+    ['Supprimer la dépense ', `«\u00A0${label}`, '\u00A0»', ` du ${date}\u00A0?`],
   'afficher-plus': 'Afficher plus',
   'afficher-moins': 'Afficher moins',
   'solde': (amount) => `Solde\u00A0: ${amount}`,
@@ -70,6 +72,8 @@ function element(tag, text = '') {
   node.textContent = text;
   return node;
 }
+
+const labelNode = (text) => Object.assign(element('span', text), { className: 'libelle' });
 
 function button(text, onClick) {
   const node = Object.assign(element('button', text), { type: 'button' });
@@ -222,7 +226,7 @@ function expenseRow(expense) {
   }
   li.append(
     element('span', formatDate(expense.date)),
-    element('span', expense.label),
+    labelNode(expense.label),
     element('span', formatAmount(expense.amount)),
     Object.assign(element('span', nameOf(expense.payerId)), { className: 'payeur' }),
   );
@@ -231,8 +235,14 @@ function expenseRow(expense) {
       group = removeExpense(group, expense.id);
       edit(null);
     };
+    const [before, label, closing, after] =
+      TEXTS['confirmer-suppression'](expense.label, formatDate(expense.date));
+    const quote = Object.assign(element('span'), { className: 'citation' });
+    quote.append(labelNode(label), closing);
+    const question = element('span');
+    question.append(before, quote, after);
     li.append(
-      element('span', TEXTS['confirmer-suppression'](expense.label, formatDate(expense.date))),
+      question,
       button('Supprimer', remove),
       button('Annuler', () => edit(null)),
     );
